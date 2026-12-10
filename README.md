@@ -78,3 +78,22 @@ python3 -m unittest discover -s tests -v
 # Dry-run locally (defaults to 2012-06-07 & 2014-11-08, or pass --dates)
 GEMINI_API_KEY="your_key" python3 -m src.main --dates "2016-03-15,2019-10-22" --dry-run
 ```
+
+---
+
+## 🎄 Home of Malts Daily Advent Promotion Bot
+
+In addition to the monthly whisky date hunter, [`src/advent_checker.py`](./src/advent_checker.py) monitors the [Home of Malts 24 Doors Advent calendar](https://www.homeofmalts.com/en/24-doors/) and sends each day's promotion and promo code to Telegram:
+
+- **Schedule:** Runs daily at **06:00 AM IST (`04:00 UTC`)** via [`.github/workflows/home-of-malts-advent.yml`](./.github/workflows/home-of-malts-advent.yml), using the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` repository secrets.
+- **Multi-day offers:** Reports today's door plus any earlier multi-day offers still valid on that date (including extended offers through December 31).
+- **Automatic End Date:** Automatically stops fetching/sending and disables the workflow on **January 1, 2027**.
+
+```bash
+# Preview today's Advent promotion locally without sending to Telegram
+python3 -m src.advent_checker --dry-run
+
+# Verify automatic expiration behavior on January 1, 2027
+python3 -m src.advent_checker --date 2027-01-01 --dry-run
+```
+
