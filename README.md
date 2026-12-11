@@ -85,7 +85,7 @@ GEMINI_API_KEY="your_key" python3 -m src.main --dates "2016-03-15,2019-10-22" --
 
 In addition to the monthly whisky date hunter, [`src/advent_checker.py`](./src/advent_checker.py) monitors the [Home of Malts 24 Doors Advent calendar](https://www.homeofmalts.com/en/24-doors/) and sends each day's promotion and promo code to Telegram:
 
-- **Schedule:** Runs daily at **06:00 AM IST (`04:00 UTC`)** via [`.github/workflows/home-of-malts-advent.yml`](./.github/workflows/home-of-malts-advent.yml), using the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` repository secrets.
+- **Schedule:** Runs daily at **05:47 AM IST (`03:47 UTC`)** with automatic off-peak backup slots at **06:37 AM IST (`04:37 UTC`)** and **08:23 AM IST (`06:23 UTC`)** via [`.github/workflows/home-of-malts-advent.yml`](./.github/workflows/home-of-malts-advent.yml), using `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` and deduplicated once per day in [`state/advent_last_sent.json`](./state/advent_last_sent.json).
 - **Multi-day offers:** Reports today's door plus any earlier multi-day offers still valid on that date (including extended offers through December 31).
 - **Automatic End Date:** Automatically stops fetching/sending and disables the workflow on **January 1, 2027**.
 

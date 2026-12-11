@@ -6,6 +6,8 @@ import base64
 from datetime import date
 import json
 import os
+from pathlib import Path
+import tempfile
 from typing import Sequence
 import unittest
 from unittest.mock import patch
@@ -312,6 +314,104 @@ class TestAdventChecker(unittest.TestCase):
 
         rc_invalid = main(["--date", "bad-date"])
         self.assertEqual(rc_invalid, 2)
+
+    def test_state_dedup_prevents_duplicate_and_allows_force_send_and_next_day(self) -> None:
+        sample_html = _sample_page_html(2026)
+        fetch_calls = 0
+        send_calls: list[str] = []
+
+        def mock_fetch(url: str) -> tuple[int, str]:
+            nonlocal fetch_calls
+            fetch_calls += 1
+            return 200, sample_html
+
+        def mock_send(token: str, chat_id: str, messages: Sequence[str]) -> int:
+            send_calls.extend(messages)
+            return len(messages)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "advent_last_sent.json"
+            with patch.dict(
+                os.environ,
+                {"TELEGRAM_BOT_TOKEN": "123:ABC", "TELEGRAM_CHAT_ID": "99999"},
+                clear=False,
+            ):
+                # Run 1 on Dec 11: sends and writes state
+                rc1 = run_advent_check(
+                    target_date=date(2026, 12, 11),
+                    state_file=state_path,
+                    fetch=mock_fetch,
+                    send_fn=mock_send,
+                )
+                self.assertEqual(rc1, 0)
+                self.assertEqual(fetch_calls, 1)
+                self.assertEqual(len(send_calls), 1)
+                saved1 = json.loads(state_path.read_text(encoding="utf-8"))
+                self.assertEqual(saved1["last_sent_date"], "2026-12-11")
+                self.assertEqual(saved1["door_day"], 11)
+
+                # Run 2 on Dec 11: skips without calling fetch or send_fn
+                with self.assertLogs("advent_checker", level="INFO") as logs:
+                    rc2 = run_advent_check(
+                        target_date=date(2026, 12, 11),
+                        state_file=state_path,
+                        fetch=mock_fetch,
+                        send_fn=mock_send,
+                    )
+                self.assertEqual(rc2, 0)
+                self.assertEqual(fetch_calls, 1)
+                self.assertEqual(len(send_calls), 1)
+                self.assertTrue(any("already sent" in msg for msg in logs.output))
+
+                # Run 3 on Dec 11 with force_send=True: sends again
+                rc3 = run_advent_check(
+                    target_date=date(2026, 12, 11),
+                    state_file=state_path,
+                    force_send=True,
+                    fetch=mock_fetch,
+                    send_fn=mock_send,
+                )
+                self.assertEqual(rc3, 0)
+                self.assertEqual(fetch_calls, 2)
+                self.assertEqual(len(send_calls), 2)
+
+                # Run 4 on Dec 12: sends and updates state
+                rc4 = run_advent_check(
+                    target_date=date(2026, 12, 12),
+                    state_file=state_path,
+                    fetch=mock_fetch,
+                    send_fn=mock_send,
+                )
+                self.assertEqual(rc4, 0)
+                self.assertEqual(fetch_calls, 3)
+                self.assertEqual(len(send_calls), 3)
+                saved2 = json.loads(state_path.read_text(encoding="utf-8"))
+                self.assertEqual(saved2["last_sent_date"], "2026-12-12")
+                self.assertEqual(saved2["door_day"], 12)
+
+    def test_dry_run_does_not_skip_or_mutate_state_file(self) -> None:
+        sample_html = _sample_page_html(2026)
+        fetch_calls = 0
+
+        def mock_fetch(url: str) -> tuple[int, str]:
+            nonlocal fetch_calls
+            fetch_calls += 1
+            return 200, sample_html
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "advent_last_sent.json"
+            original = json.dumps({"last_sent_date": "2026-12-11", "door_day": 11})
+            state_path.write_text(original, encoding="utf-8")
+
+            rc = run_advent_check(
+                target_date=date(2026, 12, 11),
+                dry_run=True,
+                state_file=state_path,
+                fetch=mock_fetch,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(fetch_calls, 1)
+            self.assertEqual(state_path.read_text(encoding="utf-8"), original)
 
 
 if __name__ == "__main__":

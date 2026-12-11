@@ -10,6 +10,7 @@ import html
 import json
 import logging
 import os
+from pathlib import Path
 import re
 from typing import Callable, Sequence
 from urllib.parse import urljoin
@@ -285,10 +286,43 @@ def format_advent_telegram_message(
     return "\n".join(lines)
 
 
+def load_last_sent_date(state_file: Path) -> str | None:
+    """Return the ISO YYYY-MM-DD date stored in `state_file`, or None if unavailable."""
+    if not state_file.exists():
+        return None
+    try:
+        data = json.loads(state_file.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return None
+        return str(data.get("last_sent_date") or "").strip() or None
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Could not read Advent state file %s: %s", state_file, exc)
+        return None
+
+
+def save_last_sent_date(
+    state_file: Path,
+    sent_date: date,
+    door_day: int | None = None,
+) -> None:
+    """Persist the most recently sent Advent promotion date to `state_file`."""
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "last_sent_date": sent_date.isoformat(),
+        "door_day": door_day,
+        "updated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    state_file.write_text(
+        json.dumps(payload, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
 def write_step_summary(
     message_html: str | None,
     target_date: date,
     expired: bool = False,
+    skipped_duplicate: bool = False,
 ) -> None:
     """Write a short Markdown status block to GITHUB_STEP_SUMMARY when running in Actions."""
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
@@ -301,6 +335,13 @@ def write_step_summary(
             f"- **Date checked:** `{target_date.isoformat()}`\n"
             f"- **Status:** Promotion ended on `{ADVENT_STOP_DATE.isoformat()}`; "
             "skipped fetch and Telegram notification.\n"
+        )
+    elif skipped_duplicate:
+        md = (
+            "### 🎄 Home of Malts Daily Advent Promotion — Already Sent Today\n\n"
+            f"- **Date checked:** `{target_date.isoformat()}`\n"
+            "- **Status:** Today's promotion was already sent by an earlier run; "
+            "backup slot exited cleanly without sending a duplicate.\n"
         )
     elif message_html is None:
         md = (
@@ -330,6 +371,8 @@ def run_advent_check(
     target_date: date | None = None,
     url: str = ADVENT_URL,
     dry_run: bool = False,
+    state_file: Path | None = None,
+    force_send: bool = False,
     fetch: Fetcher = default_http_fetch,
     send_fn: Callable[[str, str, Sequence[str]], int] | None = None,
 ) -> int:
@@ -345,6 +388,17 @@ def run_advent_check(
         )
         write_step_summary(None, resolved_date, expired=True)
         return 0
+
+    if state_file is not None and not force_send and not dry_run:
+        if load_last_sent_date(state_file) == resolved_date.isoformat():
+            logger.info(
+                "Home of Malts Advent promotion for %s already sent (state: %s); "
+                "skipping duplicate.",
+                resolved_date.isoformat(),
+                state_file,
+            )
+            write_step_summary(None, resolved_date, skipped_duplicate=True)
+            return 0
 
     status, page_html = fetch(url)
     if status != 200 or not page_html:
@@ -394,6 +448,19 @@ def run_advent_check(
     sender = send_fn or send_telegram_messages
     sent = sender(tg_token, tg_chat_id, [message])
     logger.info("Sent %d Telegram advent promotion message(s) to chat %s", sent, tg_chat_id)
+
+    if sent > 0 and state_file is not None:
+        save_last_sent_date(
+            state_file,
+            resolved_date,
+            door_day=today_door.day if today_door else None,
+        )
+        logger.info(
+            "Updated Advent state file %s (last_sent_date=%s)",
+            state_file,
+            resolved_date.isoformat(),
+        )
+
     return 0
 
 
@@ -410,6 +477,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--url",
         default=ADVENT_URL,
         help=f"Advent calendar URL (default: {ADVENT_URL}).",
+    )
+    parser.add_argument(
+        "--state-file",
+        default=None,
+        help="Optional JSON file tracking the last sent date to prevent duplicate daily alerts.",
+    )
+    parser.add_argument(
+        "--force-send",
+        action="store_true",
+        help="Send promotion even if state file indicates today was already sent.",
     )
     parser.add_argument(
         "--dry-run",
@@ -440,6 +517,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         target_date=parsed_date,
         url=args.url,
         dry_run=args.dry_run,
+        state_file=Path(args.state_file) if args.state_file else None,
+        force_send=args.force_send,
     )
 
 

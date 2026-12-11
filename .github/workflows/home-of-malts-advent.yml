@@ -2,12 +2,16 @@ name: Home of Malts Daily Advent Promotion
 
 on:
   schedule:
-    # Runs daily at 04:00 UTC (06:00 AM IST); auto-stops and disables on 2027-01-01
-    - cron: "0 4 * * *"
+    # Off-peak daily slots (IST = UTC+2) with once-per-day state deduplication;
+    # primary at 05:47 AM IST, automatic backups at 06:37 AM & 08:23 AM IST.
+    # Auto-stops and disables workflow on 2027-01-01.
+    - cron: "47 3 * * *"
+    - cron: "37 4 * * *"
+    - cron: "23 6 * * *"
   workflow_dispatch:
     inputs:
       date_override:
-        description: "Optional YYYY-MM-DD date override for testing (e.g. 2026-12-10 or 2027-01-01)"
+        description: "Optional YYYY-MM-DD date override for testing (e.g. 2026-12-11 or 2027-01-01)"
         required: false
         default: ""
         type: string
@@ -16,10 +20,19 @@ on:
         required: false
         default: false
         type: boolean
+      force_send:
+        description: "Send promotion even if state/advent_last_sent.json shows today was already sent"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: read
+  contents: write
   actions: write
+
+concurrency:
+  group: home-of-malts-advent
+  cancel-in-progress: false
 
 jobs:
   advent:
@@ -58,12 +71,29 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ADVENT_DATE_OVERRIDE: ${{ inputs.date_override || '' }}
           DRY_RUN: ${{ inputs.dry_run || false }}
+          FORCE_SEND: ${{ inputs.force_send || false }}
         run: |
           args=()
           if [ -n "$ADVENT_DATE_OVERRIDE" ]; then
             args+=(--date "$ADVENT_DATE_OVERRIDE")
+          else
+            args+=(--state-file state/advent_last_sent.json)
+          fi
+          if [ "$FORCE_SEND" = "true" ]; then
+            args+=(--force-send)
           fi
           if [ "$DRY_RUN" = "true" ]; then
             args+=(--dry-run)
           fi
           python -m src.advent_checker "${args[@]}"
+
+      - name: Commit updated Advent state
+        if: steps.expiry.outputs.expired != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/advent_last_sent.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(state): update advent last sent date [skip ci]"
+            git push
+          fi
