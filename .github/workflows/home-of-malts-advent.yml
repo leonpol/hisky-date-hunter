@@ -1,4 +1,4 @@
-name: Home of Malts Daily Advent Promotion
+name: Daily Whisky Advent Promotions (Home of Malts & Whizita)
 
 on:
   schedule:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       date_override:
-        description: "Optional YYYY-MM-DD date override for testing (e.g. 2026-12-11 or 2027-01-01)"
+        description: "Optional YYYY-MM-DD date override for testing (e.g. 2026-12-16 or 2027-01-01)"
         required: false
         default: ""
         type: string
@@ -45,9 +45,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DATE_OVERRIDE: ${{ inputs.date_override }}
         run: |
-          TODAY_IST=$(TZ=Asia/Jerusalem date +%Y-%m-%d)
-          if [[ -z "$DATE_OVERRIDE" && ( "$TODAY_IST" == "2027-01-01" || "$TODAY_IST" > "2027-01-01" ) ]]; then
-            echo "Home of Malts Advent Promotion ended on 2027-01-01 (today IST: $TODAY_IST). Disabling workflow."
+          TODAY_BERLIN=$(TZ=Europe/Berlin date +%Y-%m-%d)
+          if [[ -z "$DATE_OVERRIDE" && ( "$TODAY_BERLIN" == "2027-01-01" || "$TODAY_BERLIN" > "2027-01-01" ) ]]; then
+            echo "Daily Advent Promotions ended on 2027-01-01 (today Berlin: $TODAY_BERLIN). Disabling workflow."
             echo "expired=true" >> "$GITHUB_OUTPUT"
             gh workflow disable home-of-malts-advent.yml -R "${{ github.repository }}" || true
           else
@@ -64,7 +64,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Home of Malts Advent Promotion Checker
+      - name: Run Daily Advent Promotions Checker (Home of Malts & Whizita)
         if: steps.expiry.outputs.expired != 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
