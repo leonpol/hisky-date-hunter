@@ -81,16 +81,16 @@ GEMINI_API_KEY="your_key" python3 -m src.main --dates "2016-03-15,2019-10-22" --
 
 ---
 
-## 🎄 Home of Malts Daily Advent Promotion Bot
+## 🎄 Daily Whisky Advent Promotion Bot (Home of Malts & WHIZITA)
 
-In addition to the monthly whisky date hunter, [`src/advent_checker.py`](./src/advent_checker.py) monitors the [Home of Malts 24 Doors Advent calendar](https://www.homeofmalts.com/en/24-doors/) and sends each day's promotion and promo code to Telegram:
+In addition to the monthly whisky date hunter, [`src/advent_checker.py`](./src/advent_checker.py) monitors both the [Home of Malts 24 Doors Advent calendar](https://www.homeofmalts.com/en/24-doors/) and the [WHIZITA Advent Calendar](https://www.whizita.de/en/#whizita-adventskalender), sending each day's offers and promo codes in a combined Telegram alert:
 
 - **Schedule:** Runs daily at **05:47 AM IST (`03:47 UTC`)** with automatic off-peak backup slots at **06:37 AM IST (`04:37 UTC`)** and **08:23 AM IST (`06:23 UTC`)** via [`.github/workflows/home-of-malts-advent.yml`](./.github/workflows/home-of-malts-advent.yml), using `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` and deduplicated once per day in [`state/advent_last_sent.json`](./state/advent_last_sent.json).
-- **Multi-day offers:** Reports today's door plus any earlier multi-day offers still valid on that date (including extended offers through December 31).
+- **Multi-day offers:** Reports today's Home of Malts & WHIZITA doors (Dec 1–24) plus any earlier multi-day Home of Malts offers still valid through December 31.
 - **Automatic End Date:** Automatically stops fetching/sending and disables the workflow on **January 1, 2027**.
 
 ```bash
-# Preview today's Advent promotion locally without sending to Telegram
+# Preview today's combined Advent promotions locally without sending to Telegram
 python3 -m src.advent_checker --dry-run
 
 # Verify automatic expiration behavior on January 1, 2027

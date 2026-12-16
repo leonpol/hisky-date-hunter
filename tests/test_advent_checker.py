@@ -14,11 +14,15 @@ from unittest.mock import patch
 
 from src.advent_checker import (
     ADVENT_URL,
+    WHIZITA_ADVENT_URL,
     AdventDoor,
+    WhizitaAdventOffer,
     format_advent_telegram_message,
+    format_combined_advent_telegram_message,
     is_expired,
     main,
     parse_advent_doors,
+    parse_whizita_advent_fragment,
     run_advent_check,
     select_active_doors,
 )
@@ -27,6 +31,44 @@ from src.advent_checker import (
 def _encode_door(payload: dict[str, object]) -> str:
     raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     return base64.b64encode(raw).decode("ascii")[::-1]
+
+
+def _sample_whizita_fragment(
+    day: int = 16,
+    *,
+    year: int = 2026,
+    title: str = "Free sample: Glendronach 2014/2026 #3635 (57.6% ABV)",
+    description: str = "On 16 December, the first 15 orders over €150 receive a free sample.",
+    cta_href: str = "/en/checkout/cart",
+    cta_label: str = "View cart",
+    code: str | None = None,
+    has_image: bool = False,
+) -> str:
+    code_html = f"<p>Use code: <code>{code}</code></p>" if code else ""
+    img_html = '<img src="/media/test.png" alt="Offer">' if has_image else ""
+    offer_cls = "whizita-advent-home__offer has-image" if has_image else "whizita-advent-home__offer"
+    return f"""
+    <details id="whizita-adventskalender" class="whizita-advent-home" data-whizita-advent-home>
+      <div class="whizita-advent-home__content">
+        <div class="whizita-advent-home__grid">
+          <button type="button" class="whizita-advent-home__door is-current" data-home-advent-door>{day}<span>✦</span></button>
+        </div>
+        <dialog id="whizita-advent-home-dialog" class="whizita-advent-home__dialog" data-home-advent-dialog>
+          <p class="whizita-advent-home__note">TODAY’S SURPRISE · {day:02d}.12.{year}</p>
+          <div class="{offer_cls}">
+            {img_html}
+            <div>
+              <h2 id="whizita-advent-home-title">{title}</h2>
+              <p id="whizita-advent-home-description">{description}</p>
+              {code_html}
+              <a class="whizita-advent-home__cta" href="{cta_href}">{cta_label}</a>
+            </div>
+          </div>
+          <p class="whizita-advent-home__note">While stocks last. Prices and availability are shown in the shop.</p>
+        </dialog>
+      </div>
+    </details>
+    """
 
 
 def _sample_doors_payloads() -> list[dict[str, object]]:
@@ -282,6 +324,7 @@ class TestAdventChecker(unittest.TestCase):
             with self.assertLogs("advent_checker", level="INFO") as logs:
                 rc = run_advent_check(
                     target_date=date(2026, 12, 10),
+                    whizita_url=None,
                     fetch=mock_fetch,
                     send_fn=mock_send,
                 )
@@ -303,6 +346,7 @@ class TestAdventChecker(unittest.TestCase):
         ):
             rc_missing = run_advent_check(
                 target_date=date(2026, 12, 10),
+                whizita_url=None,
                 fetch=mock_fetch,
                 send_fn=mock_send,
             )
@@ -339,6 +383,7 @@ class TestAdventChecker(unittest.TestCase):
                 # Run 1 on Dec 11: sends and writes state
                 rc1 = run_advent_check(
                     target_date=date(2026, 12, 11),
+                    whizita_url=None,
                     state_file=state_path,
                     fetch=mock_fetch,
                     send_fn=mock_send,
@@ -349,11 +394,13 @@ class TestAdventChecker(unittest.TestCase):
                 saved1 = json.loads(state_path.read_text(encoding="utf-8"))
                 self.assertEqual(saved1["last_sent_date"], "2026-12-11")
                 self.assertEqual(saved1["door_day"], 11)
+                self.assertEqual(saved1["stores"], ["homeofmalts"])
 
                 # Run 2 on Dec 11: skips without calling fetch or send_fn
                 with self.assertLogs("advent_checker", level="INFO") as logs:
                     rc2 = run_advent_check(
                         target_date=date(2026, 12, 11),
+                        whizita_url=None,
                         state_file=state_path,
                         fetch=mock_fetch,
                         send_fn=mock_send,
@@ -366,6 +413,7 @@ class TestAdventChecker(unittest.TestCase):
                 # Run 3 on Dec 11 with force_send=True: sends again
                 rc3 = run_advent_check(
                     target_date=date(2026, 12, 11),
+                    whizita_url=None,
                     state_file=state_path,
                     force_send=True,
                     fetch=mock_fetch,
@@ -378,6 +426,7 @@ class TestAdventChecker(unittest.TestCase):
                 # Run 4 on Dec 12: sends and updates state
                 rc4 = run_advent_check(
                     target_date=date(2026, 12, 12),
+                    whizita_url=None,
                     state_file=state_path,
                     fetch=mock_fetch,
                     send_fn=mock_send,
@@ -405,6 +454,7 @@ class TestAdventChecker(unittest.TestCase):
 
             rc = run_advent_check(
                 target_date=date(2026, 12, 11),
+                whizita_url=None,
                 dry_run=True,
                 state_file=state_path,
                 fetch=mock_fetch,
@@ -412,6 +462,157 @@ class TestAdventChecker(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertEqual(fetch_calls, 1)
             self.assertEqual(state_path.read_text(encoding="utf-8"), original)
+
+    def test_parse_whizita_advent_fragment_extracts_offer_and_handles_inactive(self) -> None:
+        html_16 = _sample_whizita_fragment(
+            16,
+            code="GLEN16",
+            has_image=True,
+        )
+        offer = parse_whizita_advent_fragment(html_16)
+        self.assertIsNotNone(offer)
+        assert offer is not None
+        self.assertEqual(offer.day, 16)
+        self.assertEqual(offer.offer_date, date(2026, 12, 16))
+        self.assertEqual(offer.title, "Free sample: Glendronach 2014/2026 #3635 (57.6% ABV)")
+        self.assertEqual(offer.code, "GLEN16")
+        self.assertEqual(offer.cta_label, "View cart")
+        self.assertEqual(offer.url, "https://www.whizita.de/en/checkout/cart")
+        self.assertEqual(
+            offer.conditions,
+            "While stocks last. Prices and availability are shown in the shop.",
+        )
+
+        # Attribute ordering on <a> should not matter
+        reordered = html_16.replace(
+            '<a class="whizita-advent-home__cta" href="/en/checkout/cart">View cart</a>',
+            '<a href="/en/special/" class="whizita-advent-home__cta" rel="noopener">Open Offer</a>',
+        )
+        offer_reordered = parse_whizita_advent_fragment(reordered)
+        assert offer_reordered is not None
+        self.assertEqual(offer_reordered.url, "https://www.whizita.de/en/special/")
+        self.assertEqual(offer_reordered.cta_label, "Open Offer")
+
+        # Empty or dialog-less HTML returns None
+        self.assertIsNone(parse_whizita_advent_fragment(""))
+        self.assertIsNone(parse_whizita_advent_fragment("<div>No dialog</div>"))
+
+    def test_format_combined_message_includes_both_stores_and_escapes_html(self) -> None:
+        _, doors = parse_advent_doors(_sample_page_html(2026))
+        hom_door16 = doors[15]
+        whizita_offer = WhizitaAdventOffer(
+            day=16,
+            offer_date=date(2026, 12, 16),
+            title="Glendronach <Single Cask> & Sample",
+            description="Orders over €150 & <free> shipping note.",
+            cta_label="View cart & checkout",
+            url="https://www.whizita.de/en/checkout/cart?a=1&b=2",
+            code="WHIZ16",
+            conditions="While stocks last.",
+        )
+        msg = format_combined_advent_telegram_message(
+            date(2026, 12, 16),
+            hom_today_door=hom_door16,
+            whizita_offer=whizita_offer,
+        )
+        self.assertIsNotNone(msg)
+        assert msg is not None
+        self.assertIn("Daily Whisky Advent Promotions — Door 16 (Wed, 16 Dec 2026)", msg)
+        self.assertIn("Home of Malts — Door 16", msg)
+        self.assertIn("WHIZITA — Door 16", msg)
+        self.assertIn("Glendronach &lt;Single Cask&gt; &amp; Sample", msg)
+        self.assertIn("Orders over €150 &amp; &lt;free&gt; shipping note.", msg)
+        self.assertIn("<code>WHIZ16</code>", msg)
+        self.assertIn("a=1&amp;b=2", msg)
+        self.assertNotIn("<p>", msg)
+        self.assertNotIn("<dialog", msg)
+
+    def test_whizita_date_mismatch_and_post_christmas_skip(self) -> None:
+        hom_html = _sample_page_html(2026)
+        whizita_html_16 = _sample_whizita_fragment(16)
+        fetched_urls: list[str] = []
+        sent_messages: list[str] = []
+
+        def mock_fetch(url: str) -> tuple[int, str]:
+            fetched_urls.append(url)
+            if "whizita" in url:
+                return 200, whizita_html_16
+            return 200, hom_html
+
+        def mock_send(token: str, chat_id: str, messages: Sequence[str]) -> int:
+            sent_messages.extend(messages)
+            return len(messages)
+
+        with patch.dict(
+            os.environ,
+            {"TELEGRAM_BOT_TOKEN": "123:ABC", "TELEGRAM_CHAT_ID": "99999"},
+            clear=False,
+        ):
+            # Requesting Dec 15 while Whizita still shows 16.12.2026 -> skips Whizita, sends HoM
+            rc_mismatch = run_advent_check(
+                target_date=date(2026, 12, 15),
+                fetch=mock_fetch,
+                send_fn=mock_send,
+            )
+            self.assertEqual(rc_mismatch, 0)
+            self.assertEqual(len(sent_messages), 1)
+            self.assertNotIn("WHIZITA", sent_messages[0])
+            self.assertIn("<code>TUER15</code>", sent_messages[0])
+
+            # Dec 26: Whizita is skipped without fetching; HoM Door 22 still sent
+            fetched_urls.clear()
+            sent_messages.clear()
+            rc_dec26 = run_advent_check(
+                target_date=date(2026, 12, 26),
+                fetch=mock_fetch,
+                send_fn=mock_send,
+            )
+            self.assertEqual(rc_dec26, 0)
+            self.assertEqual(fetched_urls, [ADVENT_URL])
+            self.assertIn("<code>SELBST26</code>", sent_messages[0])
+
+    def test_combined_run_tolerates_single_store_http_error(self) -> None:
+        hom_html = _sample_page_html(2026)
+        sent_messages: list[str] = []
+
+        def mock_whizita_503(url: str) -> tuple[int, str]:
+            if "whizita" in url:
+                return 503, ""
+            return 200, hom_html
+
+        def mock_both_503(url: str) -> tuple[int, str]:
+            return 503, ""
+
+        def mock_send(token: str, chat_id: str, messages: Sequence[str]) -> int:
+            sent_messages.extend(messages)
+            return len(messages)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "advent_last_sent.json"
+            with patch.dict(
+                os.environ,
+                {"TELEGRAM_BOT_TOKEN": "123:ABC", "TELEGRAM_CHAT_ID": "99999"},
+                clear=False,
+            ):
+                rc_partial = run_advent_check(
+                    target_date=date(2026, 12, 16),
+                    state_file=state_path,
+                    fetch=mock_whizita_503,
+                    send_fn=mock_send,
+                )
+                self.assertEqual(rc_partial, 0)
+                self.assertEqual(len(sent_messages), 1)
+                self.assertIn("Home of Malts — Door 16", sent_messages[0])
+                self.assertIn("WHIZITA check failed (HTTP status 503)", sent_messages[0])
+                saved = json.loads(state_path.read_text(encoding="utf-8"))
+                self.assertEqual(saved["stores"], ["homeofmalts"])
+
+                rc_fail = run_advent_check(
+                    target_date=date(2026, 12, 17),
+                    fetch=mock_both_503,
+                    send_fn=mock_send,
+                )
+                self.assertEqual(rc_fail, 1)
 
 
 if __name__ == "__main__":
