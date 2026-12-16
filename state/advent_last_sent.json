@@ -1,5 +1,9 @@
 {
   "last_sent_date": "2026-12-16",
   "door_day": 16,
-  "updated_at_utc": "2026-12-15T23:50:55Z"
+  "updated_at_utc": "2026-12-16T08:45:40Z",
+  "stores": [
+    "homeofmalts",
+    "whizita"
+  ]
 }
