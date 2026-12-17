@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from datetime import date
+from datetime import date, datetime
 import json
 import os
 from pathlib import Path
@@ -22,6 +22,7 @@ from src.advent_checker import (
     is_expired,
     main,
     parse_advent_doors,
+    parse_hhmm,
     parse_whizita_advent_fragment,
     run_advent_check,
     select_active_doors,
@@ -493,6 +494,40 @@ class TestAdventChecker(unittest.TestCase):
         self.assertEqual(offer_reordered.url, "https://www.whizita.de/en/special/")
         self.assertEqual(offer_reordered.cta_label, "Open Offer")
 
+        # Door 17 style: voucher code inside note paragraph + form CTA (no <a>)
+        door17_html = """
+        <details id="whizita-adventskalender" class="whizita-advent-home" data-whizita-advent-home>
+          <dialog id="whizita-advent-home-dialog" data-home-advent-dialog>
+            <p class="whizita-advent-home__note">TODAY’S SURPRISE · 17.12.2026</p>
+            <div class="whizita-advent-home__offer">
+              <div>
+                <h2 id="whizita-advent-home-title">20% off samples</h2>
+                <p id="whizita-advent-home-description">17 December only: 20% off samples.</p>
+                <p class="whizita-advent-home__note">Voucher code: <strong>Advent2026-17</strong></p>
+                <form method="post" action="/en/whizita/advent-public-claim">
+                  <button class="whizita-advent-home__cta" type="submit">Explore offer</button>
+                </form>
+              </div>
+            </div>
+            <p class="whizita-advent-home__note">While stocks last.</p>
+          </dialog>
+        </details>
+        """
+        offer17 = parse_whizita_advent_fragment(door17_html)
+        self.assertIsNotNone(offer17)
+        assert offer17 is not None
+        self.assertEqual(offer17.code, "Advent2026-17")
+        self.assertNotIn("Voucher code", offer17.conditions)
+        self.assertEqual(offer17.conditions, "While stocks last.")
+        msg17 = format_combined_advent_telegram_message(
+            date(2026, 12, 17),
+            whizita_offer=offer17,
+        )
+        assert msg17 is not None
+        self.assertIn("<code>Advent2026-17</code>", msg17)
+        self.assertEqual(msg17.count("WHIZITA Advent Calendar"), 1)
+        self.assertNotIn("View offer · WHIZITA Advent Calendar", msg17)
+
         # Empty or dialog-less HTML returns None
         self.assertIsNone(parse_whizita_advent_fragment(""))
         self.assertIsNone(parse_whizita_advent_fragment("<div>No dialog</div>"))
@@ -613,6 +648,68 @@ class TestAdventChecker(unittest.TestCase):
                     send_fn=mock_send,
                 )
                 self.assertEqual(rc_fail, 1)
+
+    def test_not_before_ist_window_skips_overnight_and_allows_morning_or_force(self) -> None:
+        self.assertEqual(parse_hhmm("05:30"), (5, 30))
+        self.assertEqual(parse_hhmm(" 0:05 "), (0, 5))
+        for bad in ("", "24:00", "05:60", "abc", "5"):
+            with self.assertRaises(ValueError):
+                parse_hhmm(bad)
+
+        hom_html = _sample_page_html(2026)
+
+        def failing_fetch(url: str) -> tuple[int, str]:
+            raise AssertionError(f"Should not fetch {url} before morning window")
+
+        def mock_fetch(url: str) -> tuple[int, str]:
+            if "whizita" in url:
+                return 204, ""
+            return 200, hom_html
+
+        sent_messages: list[str] = []
+
+        def mock_send(token: str, chat_id: str, messages: Sequence[str]) -> int:
+            sent_messages.extend(messages)
+            return len(messages)
+
+        with patch("src.advent_checker.today_berlin", return_value=date(2026, 12, 17)):
+            with self.assertLogs("advent_checker", level="INFO") as logs:
+                rc_early = run_advent_check(
+                    not_before_ist=(5, 30),
+                    current_time_ist=datetime(2026, 12, 17, 4, 59),
+                    fetch=failing_fetch,
+                    send_fn=mock_send,
+                )
+            self.assertEqual(rc_early, 0)
+            self.assertEqual(sent_messages, [])
+            self.assertTrue(any("before earliest send window" in msg for msg in logs.output))
+
+            with patch.dict(
+                os.environ,
+                {"TELEGRAM_BOT_TOKEN": "123:ABC", "TELEGRAM_CHAT_ID": "99999"},
+                clear=False,
+            ):
+                rc_morning = run_advent_check(
+                    not_before_ist=(5, 30),
+                    current_time_ist=datetime(2026, 12, 17, 5, 30),
+                    fetch=mock_fetch,
+                    send_fn=mock_send,
+                )
+                self.assertEqual(rc_morning, 0)
+                self.assertEqual(len(sent_messages), 1)
+                self.assertIn("<code>TUER17</code>", sent_messages[0])
+
+                rc_forced = run_advent_check(
+                    not_before_ist=(5, 30),
+                    current_time_ist=datetime(2026, 12, 17, 3, 0),
+                    force_send=True,
+                    fetch=mock_fetch,
+                    send_fn=mock_send,
+                )
+                self.assertEqual(rc_forced, 0)
+                self.assertEqual(len(sent_messages), 2)
+
+        self.assertEqual(main(["--not-before-ist", "99:99"]), 2)
 
 
 if __name__ == "__main__":

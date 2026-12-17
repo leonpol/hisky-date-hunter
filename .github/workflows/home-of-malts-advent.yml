@@ -2,16 +2,15 @@ name: Daily Whisky Advent Promotions (Home of Malts & Whizita)
 
 on:
   schedule:
-    # Off-peak daily slots (IST = UTC+2) with once-per-day state deduplication;
-    # primary at 05:47 AM IST, automatic backups at 06:37 AM & 08:23 AM IST.
+    # Hourly off-peak check (:17) so even an 11-20h GitHub Actions cron backlog
+    # wakes up right around 05:30-06:30 AM IST. Morning gate (05:30 IST) +
+    # state/advent_last_sent.json ensure at most 1 Telegram message per day.
     # Auto-stops and disables workflow on 2027-01-01.
-    - cron: "47 3 * * *"
-    - cron: "37 4 * * *"
-    - cron: "23 6 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       date_override:
-        description: "Optional YYYY-MM-DD date override for testing (e.g. 2026-12-16 or 2027-01-01)"
+        description: "Optional YYYY-MM-DD date override for testing (e.g. 2026-12-17 or 2027-01-01)"
         required: false
         default: ""
         type: string
@@ -39,45 +38,58 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check expiration and auto-disable on 2027-01-01
-        id: expiry
+      - name: Check expiration and morning window
+        id: gate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DATE_OVERRIDE: ${{ inputs.date_override }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           TODAY_BERLIN=$(TZ=Europe/Berlin date +%Y-%m-%d)
           if [[ -z "$DATE_OVERRIDE" && ( "$TODAY_BERLIN" == "2027-01-01" || "$TODAY_BERLIN" > "2027-01-01" ) ]]; then
             echo "Daily Advent Promotions ended on 2027-01-01 (today Berlin: $TODAY_BERLIN). Disabling workflow."
-            echo "expired=true" >> "$GITHUB_OUTPUT"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
             gh workflow disable home-of-malts-advent.yml -R "${{ github.repository }}" || true
-          else
-            echo "expired=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
+          TIME_IST=$(TZ=Asia/Jerusalem date +%H:%M)
+          if [[ "$EVENT_NAME" == "schedule" && "$TIME_IST" < "05:30" ]]; then
+            echo "Scheduled run woke up at $TIME_IST IST (before 05:30 IST morning window); skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
-        if: steps.expiry.outputs.expired != 'true'
+        if: steps.gate.outputs.skip != 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python 3.12
-        if: steps.expiry.outputs.expired != 'true'
+        if: steps.gate.outputs.skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Run Daily Advent Promotions Checker (Home of Malts & Whizita)
-        if: steps.expiry.outputs.expired != 'true'
+        if: steps.gate.outputs.skip != 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ADVENT_DATE_OVERRIDE: ${{ inputs.date_override || '' }}
           DRY_RUN: ${{ inputs.dry_run || false }}
           FORCE_SEND: ${{ inputs.force_send || false }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           args=()
           if [ -n "$ADVENT_DATE_OVERRIDE" ]; then
             args+=(--date "$ADVENT_DATE_OVERRIDE")
           else
             args+=(--state-file state/advent_last_sent.json)
+            if [ "$EVENT_NAME" = "schedule" ]; then
+              args+=(--not-before-ist 05:30)
+            fi
           fi
           if [ "$FORCE_SEND" = "true" ]; then
             args+=(--force-send)
@@ -88,7 +100,7 @@ jobs:
           python -m src.advent_checker "${args[@]}"
 
       - name: Commit updated Advent state
-        if: steps.expiry.outputs.expired != 'true'
+        if: steps.gate.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
