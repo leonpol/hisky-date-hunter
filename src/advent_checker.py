@@ -67,6 +67,10 @@ _P_TAG_RE = re.compile(r"<p\b([^>]*)>(.*?)</p>", re.I | re.S)
 _CODE_TAG_RE = re.compile(r"<code\b[^>]*>(.*?)</code>", re.I | re.S)
 _A_TAG_RE = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.I | re.S)
 _HREF_ATTR_RE = re.compile(r"""\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
+_WHIZITA_VOUCHER_NOTE_RE = re.compile(
+    r"^(?:voucher|promo|coupon|gutschein|rabatt)\s*code\s*[:\-]\s*(.+)$",
+    re.I,
+)
 
 
 @dataclass(frozen=True)
@@ -127,12 +131,17 @@ def _html_to_clean_text(raw: str) -> str:
     return "\n".join(lines).strip()
 
 
+def now_israel() -> datetime:
+    """Return current aware datetime in Asia/Jerusalem (IST/IDT)."""
+    try:
+        return datetime.now(ZoneInfo("Asia/Jerusalem"))
+    except ZoneInfoNotFoundError:
+        return datetime.now(timezone(timedelta(hours=2)))
+
+
 def today_israel() -> date:
     """Return today's calendar date in Asia/Jerusalem (IST/IDT)."""
-    try:
-        return datetime.now(ZoneInfo("Asia/Jerusalem")).date()
-    except ZoneInfoNotFoundError:
-        return datetime.now(timezone(timedelta(hours=2))).date()
+    return now_israel().date()
 
 
 def today_berlin() -> date:
@@ -141,6 +150,17 @@ def today_berlin() -> date:
         return datetime.now(ZoneInfo("Europe/Berlin")).date()
     except ZoneInfoNotFoundError:
         return datetime.now(timezone(timedelta(hours=1))).date()
+
+
+def parse_hhmm(raw: str) -> tuple[int, int]:
+    """Parse an HH:MM string (00:00..23:59) into `(hour, minute)`."""
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", raw or "")
+    if not m:
+        raise ValueError(f"Invalid HH:MM time format: {raw!r}")
+    hour, minute = int(m.group(1)), int(m.group(2))
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        raise ValueError(f"Out-of-range HH:MM time: {raw!r}")
+    return hour, minute
 
 
 def is_expired(target_date: date, stop_date: date = ADVENT_STOP_DATE) -> bool:
@@ -191,6 +211,11 @@ def parse_whizita_advent_fragment(
         if cleaned_desc:
             desc_parts.append(cleaned_desc)
 
+    code_match = _CODE_TAG_RE.search(dialog_html)
+    code = _html_to_clean_text(code_match.group(1)) if code_match else None
+    if code == "":
+        code = None
+
     conditions_parts: list[str] = []
     for attrs, body in _P_TAG_RE.findall(dialog_html):
         cleaned = _html_to_clean_text(body)
@@ -199,14 +224,14 @@ def parse_whizita_advent_fragment(
         if "whizita-advent-home__note" in attrs.lower():
             if _WHIZITA_DATE_RE.search(cleaned) or cleaned.upper().startswith(("TODAY", "HEUTIGE")):
                 continue
+            voucher_match = _WHIZITA_VOUCHER_NOTE_RE.match(cleaned)
+            if voucher_match:
+                if code is None:
+                    code = voucher_match.group(1).strip() or None
+                continue
             conditions_parts.append(cleaned)
         elif cleaned not in desc_parts:
             desc_parts.append(cleaned)
-
-    code_match = _CODE_TAG_RE.search(dialog_html)
-    code = _html_to_clean_text(code_match.group(1)) if code_match else None
-    if code == "":
-        code = None
 
     cta_label = "View offer"
     cta_url = WHIZITA_CALENDAR_URL
@@ -521,11 +546,18 @@ def _format_whizita_section(
         lines.append("")
         lines.append(f"🎟️ <b>Promo Code:</b> <code>{html.escape(offer.code)}</code>")
     lines.append("")
-    lines.append(
-        f'🔗 <a href="{html.escape(offer.url, quote=True)}">'
-        f"{html.escape(offer.cta_label)}</a> · "
-        f'<a href="{safe_calendar_url}">WHIZITA Advent Calendar</a>'
-    )
+    safe_offer_url = html.escape(offer.url, quote=True)
+    if (
+        safe_offer_url.rstrip("/") == safe_calendar_url.rstrip("/")
+        or offer.url.rstrip("/") == WHIZITA_CALENDAR_URL.rstrip("/")
+    ):
+        lines.append(f'🔗 <a href="{safe_calendar_url}">WHIZITA Advent Calendar</a>')
+    else:
+        lines.append(
+            f'🔗 <a href="{safe_offer_url}">'
+            f"{html.escape(offer.cta_label)}</a> · "
+            f'<a href="{safe_calendar_url}">WHIZITA Advent Calendar</a>'
+        )
     if offer.conditions:
         lines.append("")
         lines.append(f"<i>{html.escape(offer.conditions)}</i>")
@@ -640,6 +672,7 @@ def write_step_summary(
     target_date: date,
     expired: bool = False,
     skipped_duplicate: bool = False,
+    before_window: bool = False,
 ) -> None:
     """Write a short Markdown status block to GITHUB_STEP_SUMMARY when running in Actions."""
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
@@ -652,6 +685,13 @@ def write_step_summary(
             f"- **Date checked:** `{target_date.isoformat()}`\n"
             f"- **Status:** Promotion ended on `{ADVENT_STOP_DATE.isoformat()}`; "
             "skipped fetch and Telegram notification.\n"
+        )
+    elif before_window:
+        md = (
+            "### 🎄 Daily Whisky Advent Promotions — Before Morning Window\n\n"
+            f"- **Date checked:** `{target_date.isoformat()}`\n"
+            "- **Status:** Current IST time is before the morning send window; "
+            "skipped without fetching or sending.\n"
         )
     elif skipped_duplicate:
         md = (
@@ -691,6 +731,8 @@ def run_advent_check(
     dry_run: bool = False,
     state_file: Path | None = None,
     force_send: bool = False,
+    not_before_ist: tuple[int, int] | None = None,
+    current_time_ist: datetime | None = None,
     fetch: Fetcher = default_http_fetch,
     send_fn: Callable[[str, str, Sequence[str]], int] | None = None,
 ) -> int:
@@ -706,6 +748,20 @@ def run_advent_check(
         )
         write_step_summary(None, resolved_date, expired=True)
         return 0
+
+    if not_before_ist is not None and not force_send and not dry_run and target_date is None:
+        now_ist = current_time_ist or now_israel()
+        if (now_ist.hour, now_ist.minute) < not_before_ist:
+            logger.info(
+                "Current IST time %02d:%02d is before earliest send window %02d:%02d; "
+                "skipping until morning window.",
+                now_ist.hour,
+                now_ist.minute,
+                not_before_ist[0],
+                not_before_ist[1],
+            )
+            write_step_summary(None, resolved_date, before_window=True)
+            return 0
 
     if state_file is not None and not force_send and not dry_run:
         if load_last_sent_date(state_file) == resolved_date.isoformat():
@@ -858,6 +914,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Optional JSON file tracking the last sent date to prevent duplicate daily alerts.",
     )
     parser.add_argument(
+        "--not-before-ist",
+        default=None,
+        help="Optional earliest Israel time (HH:MM, e.g. 05:30) before which scheduled sends are skipped.",
+    )
+    parser.add_argument(
         "--force-send",
         action="store_true",
         help="Send promotion even if state file indicates today was already sent.",
@@ -887,6 +948,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             logger.error("Invalid --date / ADVENT_DATE_OVERRIDE '%s' (expected YYYY-MM-DD): %s", raw_date, exc)
             return 2
 
+    parsed_not_before: tuple[int, int] | None = None
+    if args.not_before_ist:
+        try:
+            parsed_not_before = parse_hhmm(args.not_before_ist)
+        except ValueError as exc:
+            logger.error("Invalid --not-before-ist '%s': %s", args.not_before_ist, exc)
+            return 2
+
     return run_advent_check(
         target_date=parsed_date,
         url=args.url,
@@ -894,6 +963,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         dry_run=args.dry_run,
         state_file=Path(args.state_file) if args.state_file else None,
         force_send=args.force_send,
+        not_before_ist=parsed_not_before,
     )
 
 
