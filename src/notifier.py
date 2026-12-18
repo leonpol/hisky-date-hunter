@@ -126,6 +126,7 @@ def send_telegram_messages(
     chat_id: str,
     messages: Sequence[str],
     *,
+    disable_notification: bool = False,
     post_json: Callable[[str, dict[str, object]], dict[str, object]] | None = None,
 ) -> int:
     """Send HTML-formatted message chunks via Telegram Bot API with plain-text fallback."""
@@ -150,6 +151,8 @@ def send_telegram_messages(
             "parse_mode": "HTML",
             "link_preview_options": {"is_disabled": True},
         }
+        if disable_notification:
+            payload["disable_notification"] = True
         try:
             sender(url, payload)
             sent_count += 1
@@ -159,6 +162,8 @@ def send_telegram_messages(
                 "chat_id": chat_id,
                 "text": _strip_html_tags(chunk),
             }
+            if disable_notification:
+                fallback_payload["disable_notification"] = True
             sender(url, fallback_payload)
             sent_count += 1
     return sent_count

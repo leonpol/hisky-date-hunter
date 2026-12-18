@@ -85,7 +85,7 @@ GEMINI_API_KEY="your_key" python3 -m src.main --dates "2016-03-15,2019-10-22" --
 
 In addition to the monthly whisky date hunter, [`src/advent_checker.py`](./src/advent_checker.py) monitors both the [Home of Malts 24 Doors Advent calendar](https://www.homeofmalts.com/en/24-doors/) and the [WHIZITA Advent Calendar](https://www.whizita.de/en/#whizita-adventskalender), sending each day's offers and promo codes in a combined Telegram alert:
 
-- **Schedule:** Checks hourly off-peak (`17 * * * *`) with a **05:30 AM IST** earliest-send window so GitHub Actions cron queue delays still deliver right around **05:30–06:30 AM IST**, deduplicated to once per day via [`state/advent_last_sent.json`](./state/advent_last_sent.json) ([`.github/workflows/home-of-malts-advent.yml`](./.github/workflows/home-of-malts-advent.yml)).
+- **Schedule:** Checks twice hourly off-peak (`7,37 * * * *`) so today's promotion is picked up right after German midnight (`01:00 AM IST`), delivered **silently** before `06:00 AM IST`, and deduplicated once per day via [`state/advent_last_sent.json`](./state/advent_last_sent.json) ([`.github/workflows/home-of-malts-advent.yml`](./.github/workflows/home-of-malts-advent.yml)).
 - **Multi-day offers:** Reports today's Home of Malts & WHIZITA doors (Dec 1–24) plus any earlier multi-day Home of Malts offers still valid through December 31.
 - **Automatic End Date:** Automatically stops fetching/sending and disables the workflow on **January 1, 2027**.
 
