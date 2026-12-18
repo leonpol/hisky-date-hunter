@@ -7,6 +7,7 @@ import base64
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import html
+import inspect
 import json
 import logging
 import os
@@ -732,9 +733,10 @@ def run_advent_check(
     state_file: Path | None = None,
     force_send: bool = False,
     not_before_ist: tuple[int, int] | None = None,
+    silent_before_ist: tuple[int, int] | None = None,
     current_time_ist: datetime | None = None,
     fetch: Fetcher = default_http_fetch,
-    send_fn: Callable[[str, str, Sequence[str]], int] | None = None,
+    send_fn: Callable[..., int] | None = None,
 ) -> int:
     """Check Home of Malts & Whizita Advent promotions for `target_date` and notify Telegram."""
     resolved_date = target_date or today_berlin()
@@ -864,9 +866,29 @@ def run_advent_check(
         )
         return 1
 
-    sender = send_fn or send_telegram_messages
-    sent = sender(tg_token, tg_chat_id, [message])
-    logger.info("Sent %d Telegram advent promotion message(s) to chat %s", sent, tg_chat_id)
+    silent = False
+    if silent_before_ist is not None and not force_send and target_date is None:
+        now_ist = current_time_ist or now_israel()
+        silent = (now_ist.hour, now_ist.minute) < silent_before_ist
+
+    if send_fn is None:
+        sent = send_telegram_messages(
+            tg_token,
+            tg_chat_id,
+            [message],
+            disable_notification=silent,
+        )
+    elif "disable_notification" in inspect.signature(send_fn).parameters:
+        sent = send_fn(tg_token, tg_chat_id, [message], disable_notification=silent)
+    else:
+        sent = send_fn(tg_token, tg_chat_id, [message])
+
+    logger.info(
+        "Sent %d Telegram advent promotion message(s) to chat %s%s",
+        sent,
+        tg_chat_id,
+        " (silent)" if silent else "",
+    )
 
     if sent > 0 and state_file is not None:
         included_stores: list[str] = []
@@ -919,6 +941,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Optional earliest Israel time (HH:MM, e.g. 05:30) before which scheduled sends are skipped.",
     )
     parser.add_argument(
+        "--silent-before-ist",
+        default=None,
+        help="Optional Israel time (HH:MM, e.g. 06:00) before which Telegram notifications are sent silently.",
+    )
+    parser.add_argument(
         "--force-send",
         action="store_true",
         help="Send promotion even if state file indicates today was already sent.",
@@ -956,6 +983,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             logger.error("Invalid --not-before-ist '%s': %s", args.not_before_ist, exc)
             return 2
 
+    parsed_silent_before: tuple[int, int] | None = None
+    if args.silent_before_ist:
+        try:
+            parsed_silent_before = parse_hhmm(args.silent_before_ist)
+        except ValueError as exc:
+            logger.error("Invalid --silent-before-ist '%s': %s", args.silent_before_ist, exc)
+            return 2
+
     return run_advent_check(
         target_date=parsed_date,
         url=args.url,
@@ -964,6 +999,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         state_file=Path(args.state_file) if args.state_file else None,
         force_send=args.force_send,
         not_before_ist=parsed_not_before,
+        silent_before_ist=parsed_silent_before,
     )
 
 

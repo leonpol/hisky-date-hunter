@@ -711,6 +711,83 @@ class TestAdventChecker(unittest.TestCase):
 
         self.assertEqual(main(["--not-before-ist", "99:99"]), 2)
 
+    def test_silent_before_ist_sends_silently_overnight_and_loudly_at_morning(self) -> None:
+        from src.notifier import send_telegram_messages
+
+        posted: list[dict[str, object]] = []
+
+        def mock_post(endpoint: str, payload: dict[str, object]) -> dict[str, object]:
+            posted.append(payload)
+            if payload.get("parse_mode") == "HTML":
+                raise RuntimeError("Force plain-text fallback")
+            return {"ok": True}
+
+        send_telegram_messages(
+            "123:ABC",
+            "99999",
+            ["<b>Silent test</b>"],
+            disable_notification=True,
+            post_json=mock_post,
+        )
+        self.assertEqual(len(posted), 2)
+        self.assertTrue(posted[0].get("disable_notification"))
+        self.assertTrue(posted[1].get("disable_notification"))
+
+        posted.clear()
+        send_telegram_messages(
+            "123:ABC",
+            "99999",
+            ["<b>Loud test</b>"],
+            disable_notification=False,
+            post_json=lambda _e, p: posted.append(p) or {"ok": True},
+        )
+        self.assertEqual(len(posted), 1)
+        self.assertNotIn("disable_notification", posted[0])
+
+        hom_html = _sample_page_html(2026)
+
+        def mock_fetch(url: str) -> tuple[int, str]:
+            if "whizita" in url:
+                return 204, ""
+            return 200, hom_html
+
+        recorded_silent: list[bool] = []
+
+        def mock_send(
+            token: str,
+            chat_id: str,
+            messages: Sequence[str],
+            *,
+            disable_notification: bool = False,
+        ) -> int:
+            recorded_silent.append(disable_notification)
+            return len(messages)
+
+        with patch("src.advent_checker.today_berlin", return_value=date(2026, 12, 18)):
+            with patch.dict(
+                os.environ,
+                {"TELEGRAM_BOT_TOKEN": "123:ABC", "TELEGRAM_CHAT_ID": "99999"},
+                clear=False,
+            ):
+                rc_night = run_advent_check(
+                    silent_before_ist=(6, 0),
+                    current_time_ist=datetime(2026, 12, 18, 1, 38),
+                    fetch=mock_fetch,
+                    send_fn=mock_send,
+                )
+                self.assertEqual(rc_night, 0)
+
+                rc_morning = run_advent_check(
+                    silent_before_ist=(6, 0),
+                    current_time_ist=datetime(2026, 12, 18, 6, 0),
+                    fetch=mock_fetch,
+                    send_fn=mock_send,
+                )
+                self.assertEqual(rc_morning, 0)
+
+        self.assertEqual(recorded_silent, [True, False])
+        self.assertEqual(main(["--silent-before-ist", "99:99"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
