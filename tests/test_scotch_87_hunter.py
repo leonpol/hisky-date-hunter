@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+import json
 from pathlib import Path
 import re
 import unittest
@@ -9,6 +11,7 @@ import unittest
 from src.scotch_87_hunter import (
     DEFAULT_CATALOG_PATH,
     StoreListing,
+    _format_storefront_price,
     extract_volume_ml,
     filter_new_or_changed_deals,
     format_scotch_87_telegram_messages,
@@ -17,11 +20,14 @@ from src.scotch_87_hunter import (
     is_likely_non_scotch,
     load_catalog,
     match_listings,
+    normalize_store_selection,
     parse_douglas_laing_products,
     parse_ecb_gbp_to_eur,
     parse_euro_price,
     parse_shopware_cards,
     parse_thompson_bros_products,
+    parse_whisky_maniac_products,
+    parse_whisky_maniac_promo,
 )
 
 
@@ -314,6 +320,142 @@ class TestMatchingAndState(unittest.TestCase):
             self.assertLessEqual(len(chunk), 1200)
             self.assertNotIn("<Edition>", chunk)
             self.assertIn("&lt;Edition&gt;", chunk)
+
+
+class TestWhiskyManiacAndStoreSelection(unittest.TestCase):
+    def _wrap_ep_state(self, announcement_html: str, active: bool = True) -> str:
+        state = {
+            "shop": {
+                "userSettings": {
+                    "headerAnnouncement": {
+                        "announcementHtml": announcement_html,
+                        "active": active,
+                    }
+                }
+            }
+        }
+        encoded = json.dumps(json.dumps(state))
+        return f"<script>window.__EP = {{ storeInitialState: {encoded} }};</script>"
+
+    def test_parse_whisky_maniac_promo_active_expired_inactive(self) -> None:
+        html_active = self._wrap_ep_state(
+            "<p><strong>INVENTUR2026</strong> Code 20% auf ALLES (bis 29.12.2026 23:59)</p>",
+            active=True,
+        )
+        pct, code = parse_whisky_maniac_promo(
+            html_active,
+            now_utc=datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc),
+        )
+        self.assertEqual((pct, code), (20.0, "INVENTUR2026"))
+
+        # After expiry (2026-12-30 UTC -> 2026-12-30 Berlin)
+        pct_exp, code_exp = parse_whisky_maniac_promo(
+            html_active,
+            now_utc=datetime(2026, 12, 30, 0, 5, tzinfo=timezone.utc),
+        )
+        self.assertEqual((pct_exp, code_exp), (0.0, ""))
+
+        # Inactive banner
+        html_inactive = self._wrap_ep_state(
+            "<p><strong>INVENTUR2026</strong> Code 20% auf ALLES (bis 29.12.2026 23:59)</p>",
+            active=False,
+        )
+        self.assertEqual(parse_whisky_maniac_promo(html_inactive), (0.0, ""))
+
+    def test_parse_whisky_maniac_products_discount_volume_and_stock(self) -> None:
+        raw_items = [
+            {
+                "name": "Bunnahabhain 12 Jahre - Cask Strength - Edition 2026",
+                "sfUrl": "http://www.whisky-maniac.de/p/BUNNA12CS",
+                "forSale": True,
+                "availability": "OnStock",
+                "stocklevel": 3.0,
+                "shortDescription": "<p>Volumen:0.7 Liter|Alkoholgehalt:56.8%</p>",
+                "priceInfo": {"price": {"amount": 84.90}},
+            },
+            {
+                "name": "Springbank 10 Years Old Sample",
+                "sfUrl": "http://www.whisky-maniac.de/p/SB10MINI",
+                "forSale": True,
+                "availability": "OnStock",
+                "stocklevel": 2.0,
+                "shortDescription": "<p>Volumen:0.1 Liter</p>",
+                "priceInfo": {"price": {"amount": 19.90}},
+            },
+            {
+                "name": "Ardbeg Corryvreckan",
+                "sfUrl": "http://www.whisky-maniac.de/p/CORRY-OOS",
+                "forSale": True,
+                "availability": "OnStock",
+                "stocklevel": 0.0,
+                "shortDescription": "<p>Volumen:0.7 Liter</p>",
+                "priceInfo": {"price": {"amount": 99.90}},
+            },
+            {
+                "name": "Ardbeg Uigeadail",
+                "sfUrl": "http://www.whisky-maniac.de/p/UIGE-50CL",
+                "forSale": True,
+                "availability": "OnStock",
+                "stocklevel": 1.0,
+                "shortDescription": "<p>Volumen:0.5 Liter</p>",
+                "priceInfo": {"price": {"amount": 75.00}},
+            },
+        ]
+        listings = parse_whisky_maniac_products(raw_items, discount_pct=20.0, promo_code="INVENTUR2026")
+        self.assertEqual(len(listings), 4)
+
+        bunna = listings[0]
+        self.assertEqual(bunna.url, "https://www.whisky-maniac.de/p/BUNNA12CS")
+        self.assertTrue(bunna.in_stock)
+        self.assertTrue(bunna.is_discounted)
+        self.assertAlmostEqual(bunna.original_gross_price or 0.0, 84.90)
+        self.assertAlmostEqual(bunna.gross_price, 67.92)
+        self.assertAlmostEqual(bunna.ex_vat_eur, round(67.92 / 1.19, 2))
+        self.assertEqual(bunna.volume_ml, 700)
+        self.assertIn("INVENTUR2026", _format_storefront_price(bunna))
+
+        self.assertFalse(is_full_size_bottle(listings[1].title, listings[1].raw_volume))
+        self.assertFalse(listings[2].in_stock)
+        self.assertEqual(listings[3].volume_ml, 500)
+        self.assertTrue(is_full_size_bottle(listings[3].title, listings[3].raw_volume))
+
+    def test_springbank_10_rejects_campbeltown_connection_blend(self) -> None:
+        catalog = load_catalog(DEFAULT_CATALOG_PATH)
+        listings = [
+            StoreListing(
+                "Whisky-Maniac",
+                "The Campbeltown Connection 2015/2025 - 10 Jahre North Star Spirits (NSS) - Springbank & Glen Scotia",
+                "https://www.whisky-maniac.de/p/BLEND10",
+                55.12,
+                "EUR",
+                46.32,
+                volume_ml=700,
+                in_stock=True,
+            ),
+            StoreListing(
+                "Whisky-Maniac",
+                "Springbank 10 Years Old - 46%",
+                "https://www.whisky-maniac.de/p/SB10",
+                70.00,
+                "EUR",
+                58.82,
+                volume_ml=700,
+                in_stock=True,
+            ),
+        ]
+        matched = match_listings(listings, catalog, max_eur=80.0, min_rating=87.0)
+        self.assertEqual([d.listing.url for d in matched], ["https://www.whisky-maniac.de/p/SB10"])
+
+    def test_normalize_store_selection(self) -> None:
+        self.assertIsNone(normalize_store_selection(""))
+        self.assertIsNone(normalize_store_selection(None))
+        self.assertEqual(normalize_store_selection("whisky-maniac"), ["Whisky-Maniac"])
+        self.assertEqual(
+            normalize_store_selection("wm, whizita, hom, dl, thompson"),
+            ["Whisky-Maniac", "Whizita", "Home of Malts", "Douglas Laing", "Thompson Bros"],
+        )
+        with self.assertRaises(ValueError):
+            normalize_store_selection("unknown-shop")
 
 
 if __name__ == "__main__":
