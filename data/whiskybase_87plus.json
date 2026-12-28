@@ -2,6 +2,12 @@
   "version": 1,
   "min_verified_rating": 87.0,
   "updated_at": "2026-12-28",
+  "excluded_distilleries": [
+    "Ballechin",
+    "Ben Nevis",
+    "Ledaig",
+    "Glen Garioch"
+  ],
   "entries": [
     {
       "id": "ardbeg-uigeadail",
@@ -182,24 +188,6 @@
       "notes": "Verified Whiskybase community average 87.22 (2023 46.3% bottling)."
     },
     {
-      "id": "glen-garioch-15-sherry",
-      "name": "Glen Garioch 15 Year Old Sherry Cask",
-      "distillery": "Glen Garioch",
-      "wb_rating": 88.77,
-      "wb_id": null,
-      "must_include_patterns": [
-        "\\bglen\\s*garioch\\b",
-        "(?:\\b15\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bglen\\s*garioch\\s+15\\b)",
-        "(?:\\bsherry\\b|\\boloroso\\b|\\b53[.,]7\\s*%)"
-      ],
-      "must_exclude_patterns": [
-        "\\bold\\s+particular\\b",
-        "\\bprovenance\\b",
-        "\\bsignatory\\b"
-      ],
-      "notes": "Verified Whiskybase community average 88.77 (2023 53.7% Oloroso Sherry)."
-    },
-    {
       "id": "glenfarclas-25",
       "name": "Glenfarclas 25 Year Old",
       "distillery": "Glenfarclas",
@@ -266,20 +254,6 @@
       ],
       "must_exclude_patterns": [],
       "notes": "Verified 88+ on Whiskybase (Longrow Red 15 Pinot Noir Cask Matured)."
-    },
-    {
-      "id": "ballechin-sftc-oloroso",
-      "name": "Ballechin SFTC Oloroso Sherry Cask",
-      "distillery": "Edradour",
-      "wb_rating": 87.35,
-      "wb_id": null,
-      "must_include_patterns": [
-        "\\bballechin\\b",
-        "(?:\\bsftc\\b|\\bstraight\\s+from\\s+the\\s+cask\\b)",
-        "(?:\\boloroso\\b|\\bsherry\\b)"
-      ],
-      "must_exclude_patterns": [],
-      "notes": "Verified Whiskybase average 87.35 (Ballechin 11 SFTC Oloroso Cask #266)."
     },
     {
       "id": "craigellachie-23",
