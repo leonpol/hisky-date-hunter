@@ -87,7 +87,13 @@
         "\\bspringbank\\b",
         "(?:\\b10\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bspringbank\\s+10\\b)"
       ],
-      "must_exclude_patterns": [],
+      "must_exclude_patterns": [
+        "\\bconnection\\b",
+        "\\bnorth\\s+star\\b",
+        "\\bblended\\b",
+        "springbank\\s*&",
+        "&\\s*springbank"
+      ],
       "notes": "Verified Whiskybase community average 87.44 (2020 bottling 20/129)."
     },
     {

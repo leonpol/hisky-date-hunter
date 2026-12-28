@@ -48,6 +48,9 @@ PRICE_DROP_THRESHOLD_EUR = 3.0
 DE_VAT_RATE = 0.19
 UK_VAT_RATE = 0.20
 IST_TZ = ZoneInfo("Asia/Jerusalem")
+BERLIN_TZ = ZoneInfo("Europe/Berlin")
+WHISKY_MANIAC_BASE_URL = "https://www.whisky-maniac.de"
+WHISKY_MANIAC_SHOP_SLUG = "85421402"
 
 NON_FULL_BOTTLE_RE = re.compile(
     r"\b(?:"
@@ -128,6 +131,7 @@ class StoreListing:
     in_stock: bool = True
     is_discounted: bool = False
     raw_volume: str = ""
+    promo_note: str = ""
 
 
 @dataclass(frozen=True)
@@ -641,6 +645,203 @@ def fetch_douglas_laing_scotch(
     return _dedupe_listings(listings), errors
 
 
+def _strip_html(raw: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw))).strip()
+
+
+def parse_whisky_maniac_promo(
+    home_html: str,
+    *,
+    now_utc: datetime | None = None,
+) -> tuple[float, str]:
+    """Detect active sitewide percentage promo code from Whisky-Maniac's ePages header banner."""
+    m = re.search(r'storeInitialState:\s*("(?:\\.|[^"\\])*")', home_html)
+    if not m:
+        return 0.0, ""
+    try:
+        state = json.loads(json.loads(m.group(1)))
+    except (ValueError, TypeError):
+        return 0.0, ""
+
+    shop = state.get("shop") or {}
+    announcement = (shop.get("userSettings") or {}).get("headerAnnouncement")
+    if not announcement:
+        shops = shop.get("shops") or []
+        if shops and isinstance(shops[0], dict):
+            announcement = (shops[0].get("userSettings") or {}).get("headerAnnouncement")
+    if not isinstance(announcement, dict) or not announcement.get("active"):
+        return 0.0, ""
+
+    text = _strip_html(str(announcement.get("announcementHtml") or ""))
+    if not text:
+        return 0.0, ""
+
+    # Check optional German expiry date: "bis 29.12.2026 23:59" (or date only -> 23:59).
+    exp_m = re.search(r"\bbis\s+(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?", text, re.IGNORECASE)
+    if exp_m:
+        day, month, year = int(exp_m.group(1)), int(exp_m.group(2)), int(exp_m.group(3))
+        hour = int(exp_m.group(4)) if exp_m.group(4) is not None else 23
+        minute = int(exp_m.group(5)) if exp_m.group(5) is not None else 59
+        try:
+            expiry_berlin = datetime(year, month, day, hour, minute, 59, tzinfo=BERLIN_TZ)
+        except ValueError:
+            return 0.0, ""
+        current = (now_utc or datetime.now(timezone.utc)).astimezone(BERLIN_TZ)
+        if current > expiry_berlin:
+            return 0.0, ""
+
+    # Only apply percentages clearly describing a sitewide / code-based discount.
+    if not re.search(r"(?:auf\s+alles|\ball\b|\bcode\b|\brabatt\b|\bdiscount\b|\boff\b)", text, re.IGNORECASE):
+        return 0.0, ""
+
+    pct_m = re.search(r"(?<!\d)(\d{1,2}(?:[.,]\d+)?)\s*%", text)
+    if not pct_m:
+        return 0.0, ""
+    pct = float(pct_m.group(1).replace(",", "."))
+    if not (0 < pct < 100):
+        return 0.0, ""
+
+    code = ""
+    code_m = re.search(r"\b([A-Z0-9_-]{4,24})\s+[Cc]ode\b", text)
+    if not code_m:
+        code_m = re.search(r"\b[Cc]ode[:\s]+([A-Z0-9_-]{4,24})\b", text)
+    if code_m:
+        code = code_m.group(1).upper()
+
+    return pct, code
+
+
+def parse_whisky_maniac_products(
+    items: Sequence[dict[str, Any]],
+    *,
+    discount_pct: float = 0.0,
+    promo_code: str = "",
+) -> list[StoreListing]:
+    """Parse ePages Now REST API items from Whisky-Maniac (EUR incl. 19% DE VAT)."""
+    listings: list[StoreListing] = []
+    has_promo = 0.0 < discount_pct < 100.0
+    promo_note = (
+        f"code {promo_code}" if (has_promo and promo_code)
+        else ("sitewide promo" if has_promo else "")
+    )
+
+    for item in items:
+        title = html.unescape(str(item.get("name") or "").strip())
+        raw_url = str(item.get("sfUrl") or "").strip()
+        if not title or not raw_url:
+            continue
+        url = raw_url.replace("http://www.whisky-maniac.de/", f"{WHISKY_MANIAC_BASE_URL}/")
+        if url.startswith("/"):
+            url = urljoin(WHISKY_MANIAC_BASE_URL, url)
+
+        price_info = item.get("priceInfo") or {}
+        raw_amount = (price_info.get("price") or {}).get("amount")
+        if raw_amount is None:
+            continue
+        try:
+            list_gross = float(raw_amount)
+        except (ValueError, TypeError):
+            continue
+        if list_gross <= 0:
+            continue
+
+        if has_promo:
+            effective_gross = round(list_gross * (1.0 - discount_pct / 100.0), 2)
+            original_gross: float | None = round(list_gross, 2)
+        else:
+            effective_gross = round(list_gross, 2)
+            original_gross = None
+
+        ex_vat_eur = round(effective_gross / (1.0 + DE_VAT_RATE), 2)
+
+        stock_raw = item.get("stocklevel")
+        stock_ok = True
+        if stock_raw is not None:
+            try:
+                stock_ok = float(stock_raw) > 0
+            except (ValueError, TypeError):
+                stock_ok = True
+        in_stock = bool(item.get("forSale")) and str(item.get("availability") or "") == "OnStock" and stock_ok
+
+        desc_text = _strip_html(str(item.get("shortDescription") or ""))
+        raw_volume = ""
+        vol_m = re.search(r"Volumen\s*:\s*([0-9]+(?:[.,][0-9]+)?\s*(?:Litre|Liter|L|cl|ml))", desc_text, re.IGNORECASE)
+        if vol_m:
+            raw_volume = vol_m.group(1)
+        volume_ml = extract_volume_ml(raw_volume) if raw_volume else extract_volume_ml(title)
+
+        listings.append(
+            StoreListing(
+                store="Whisky-Maniac",
+                title=title,
+                url=url,
+                gross_price=effective_gross,
+                currency="EUR",
+                ex_vat_eur=ex_vat_eur,
+                original_gross_price=original_gross,
+                volume_ml=volume_ml,
+                in_stock=in_stock,
+                is_discounted=has_promo,
+                raw_volume=raw_volume,
+                promo_note=promo_note,
+            )
+        )
+    return listings
+
+
+def fetch_whisky_maniac_scotch(
+    max_workers: int = 4,
+    fetcher: Callable[[str], str] | None = None,
+    now_utc: datetime | None = None,
+) -> tuple[list[StoreListing], list[str]]:
+    """Fetch Whisky-Maniac catalog via ePages REST API and apply any active sitewide promo."""
+    get = fetcher or _http_get
+    errors: list[str] = []
+
+    discount_pct, promo_code = 0.0, ""
+    try:
+        home_html = get(f"{WHISKY_MANIAC_BASE_URL}/")
+        discount_pct, promo_code = parse_whisky_maniac_promo(home_html, now_utc=now_utc)
+        if discount_pct > 0:
+            logger.info(
+                "Whisky-Maniac active promo detected: -%s%% (code=%s)",
+                discount_pct,
+                promo_code or "none",
+            )
+    except Exception as exc:
+        logger.warning("Whisky-Maniac: homepage promo check failed (%s); continuing with 0%% promo", exc)
+
+    base_api = f"{WHISKY_MANIAC_BASE_URL}/rs/shops/{WHISKY_MANIAC_SHOP_SLUG}/products?resultsPerPage=100"
+    try:
+        first_payload = json.loads(get(f"{base_api}&page=1"))
+    except Exception as exc:
+        errors.append(f"Whisky-Maniac: failed to fetch page 1 ({exc})")
+        return [], errors
+
+    all_items: list[dict[str, Any]] = list(first_payload.get("items") or [])
+    total = int(first_payload.get("results") or len(all_items))
+    max_page = max(1, min(math.ceil(total / 100), 40))
+
+    if max_page >= 2:
+        page_urls = [f"{base_api}&page={p}" for p in range(2, max_page + 1)]
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            future_map = {executor.submit(get, url): url for url in page_urls}
+            for future in as_completed(future_map):
+                url = future_map[future]
+                try:
+                    payload = json.loads(future.result())
+                    all_items.extend(payload.get("items") or [])
+                except Exception as exc:
+                    errors.append(f"Whisky-Maniac: page error {url} ({exc})")
+
+    listings = parse_whisky_maniac_products(
+        all_items,
+        discount_pct=discount_pct,
+        promo_code=promo_code,
+    )
+    return _dedupe_listings(listings), errors
+
+
 def load_catalog(path: Path = DEFAULT_CATALOG_PATH) -> list[CatalogEntry]:
     """Load and validate the curated Whiskybase > 87.0 catalog JSON."""
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -800,7 +1001,10 @@ def _format_storefront_price(listing: StoreListing) -> str:
     base = f"{symbol}{listing.gross_price:.2f}{suffix}"
     if listing.original_gross_price and listing.original_gross_price > listing.gross_price:
         pct = round((1.0 - listing.gross_price / listing.original_gross_price) * 100)
-        return f"{base} (was {symbol}{listing.original_gross_price:.2f}, -{pct}%)"
+        extra = f", {listing.promo_note}" if listing.promo_note else ""
+        return f"{base} (was {symbol}{listing.original_gross_price:.2f}, -{pct}%{extra})"
+    if listing.promo_note:
+        return f"{base} ({listing.promo_note})"
     return base
 
 
@@ -878,14 +1082,55 @@ def _should_send_silent(silent_before_ist: str, now_utc: datetime | None = None)
     return (now_ist.hour, now_ist.minute) < (cutoff_hour, cutoff_min)
 
 
+STORE_ALIASES: dict[str, str] = {
+    "whizita": "Whizita",
+    "home-of-malts": "Home of Malts",
+    "homeofmalts": "Home of Malts",
+    "hom": "Home of Malts",
+    "thompson-bros": "Thompson Bros",
+    "thompson": "Thompson Bros",
+    "douglas-laing": "Douglas Laing",
+    "dl": "Douglas Laing",
+    "whisky-maniac": "Whisky-Maniac",
+    "whiskymaniac": "Whisky-Maniac",
+    "wm": "Whisky-Maniac",
+}
+
+
+def normalize_store_selection(stores: Sequence[str] | str | None) -> list[str] | None:
+    """Normalize comma-separated or list store names/aliases into canonical store names."""
+    if not stores:
+        return None
+    raw_tokens = [stores] if isinstance(stores, str) else list(stores)
+    tokens: list[str] = []
+    for item in raw_tokens:
+        for part in item.split(","):
+            part_clean = part.strip().lower().replace("_", "-").replace(" ", "-")
+            if part_clean:
+                tokens.append(part_clean)
+    if not tokens:
+        return None
+    canonical: list[str] = []
+    for tok in tokens:
+        if tok not in STORE_ALIASES:
+            valid = ", ".join(sorted(set(STORE_ALIASES.values())))
+            raise ValueError(f"Unknown store '{tok}'. Valid stores: {valid}")
+        name = STORE_ALIASES[tok]
+        if name not in canonical:
+            canonical.append(name)
+    return canonical
+
+
 def run_scan(
     *,
     max_eur: float = 80.0,
     min_rating: float = 87.0,
     catalog_path: Path = DEFAULT_CATALOG_PATH,
+    stores: Sequence[str] | None = None,
 ) -> tuple[list[MatchedDeal], float, str, dict[str, int], list[str]]:
-    """Run a live scan across all 4 stores and return matched deals + diagnostics."""
+    """Run a live scan across selected (or all 5) stores and return matched deals + diagnostics."""
     catalog = load_catalog(catalog_path)
+    selected = normalize_store_selection(stores)
     gbp_to_eur, fx_source = fetch_gbp_to_eur_rate()
     all_listings: list[StoreListing] = []
     store_counts: dict[str, int] = {}
@@ -894,11 +1139,14 @@ def run_scan(
     fetchers: list[tuple[str, Callable[[], tuple[list[StoreListing], list[str]]]]] = [
         ("Whizita", lambda: fetch_whizita_scotch(max_eur=max_eur)),
         ("Home of Malts", lambda: fetch_home_of_malts_scotch(max_eur=max_eur)),
+        ("Whisky-Maniac", lambda: fetch_whisky_maniac_scotch()),
         ("Thompson Bros", lambda: fetch_thompson_bros_scotch(gbp_to_eur=gbp_to_eur)),
         ("Douglas Laing", lambda: fetch_douglas_laing_scotch(gbp_to_eur=gbp_to_eur)),
     ]
 
     for store_name, fn in fetchers:
+        if selected is not None and store_name not in selected:
+            continue
         items, errs = fn()
         store_counts[store_name] = len(items)
         all_listings.extend(items)
@@ -949,6 +1197,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-rating", type=float, default=87.0, help="Minimum strict Whiskybase rating (default: 87.0)")
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG_PATH, help="Path to verified WB 87+ catalog JSON")
     parser.add_argument("--state-file", type=Path, default=DEFAULT_STATE_PATH, help="Path to seen-deals deduplication JSON")
+    parser.add_argument("--stores", default="", help="Comma-separated store filter (e.g. whisky-maniac,whizita)")
     parser.add_argument("--dry-run", action="store_true", help="Print matches without updating state or sending Telegram")
     parser.add_argument("--force-notify", action="store_true", help="Notify on all current matches even if previously seen")
     parser.add_argument("--silent-before-ist", default="", help="Send silently before HH:MM Asia/Jerusalem (e.g. 06:00)")
@@ -959,11 +1208,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args = build_arg_parser().parse_args(argv)
+    selected_stores = normalize_store_selection(args.stores)
 
     matched, gbp_to_eur, fx_source, store_counts, store_errors = run_scan(
         max_eur=args.max_eur,
         min_rating=args.min_rating,
         catalog_path=args.catalog,
+        stores=selected_stores,
     )
 
     if args.json_out:
@@ -986,6 +1237,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "currency": d.listing.currency,
                     "original_gross_price": d.listing.original_gross_price,
                     "is_discounted": d.listing.is_discounted,
+                    "promo_note": d.listing.promo_note,
                     "volume_ml": d.listing.volume_ml,
                     "wb_rating": d.entry.wb_rating,
                     "wb_id": d.entry.wb_id,
