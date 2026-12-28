@@ -1,0 +1,298 @@
+{
+  "version": 1,
+  "min_verified_rating": 87.0,
+  "updated_at": "2026-12-28",
+  "entries": [
+    {
+      "id": "ardbeg-uigeadail",
+      "name": "Ardbeg Uigeadail",
+      "distillery": "Ardbeg",
+      "wb_rating": 87.64,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bardbeg\\b",
+        "\\buigeadail\\b"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified via Whiskybase Shop rating snippet (87.64)."
+    },
+    {
+      "id": "ardbeg-corryvreckan",
+      "name": "Ardbeg Corryvreckan",
+      "distillery": "Ardbeg",
+      "wb_rating": 88.08,
+      "wb_id": "WB10550",
+      "must_include_patterns": [
+        "\\bardbeg\\b",
+        "\\bcorryvreckan\\b"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified WB10550 overall rating 88.08 across 2,972 votes."
+    },
+    {
+      "id": "bunnahabhain-12-cs",
+      "name": "Bunnahabhain 12 Year Old Cask Strength",
+      "distillery": "Bunnahabhain",
+      "wb_rating": 88.35,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bbunnahabhain\\b",
+        "\\b12\\b",
+        "\\bcask\\s+strength\\b"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified via Whiskybase Shop (2026 ed. 88.35 / 45 votes; 2023 ed. 87.31)."
+    },
+    {
+      "id": "kilchoman-sanaig-cs",
+      "name": "Kilchoman Sanaig Cask Strength",
+      "distillery": "Kilchoman",
+      "wb_rating": 87.4,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bkilchoman\\b",
+        "\\bsanaig\\b",
+        "\\bcask\\s+strength\\b"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified via Whiskybase Shop (87.40 / 12 votes; 2024 ed. 87.06)."
+    },
+    {
+      "id": "laphroaig-10-cs",
+      "name": "Laphroaig 10 Year Old Cask Strength",
+      "distillery": "Laphroaig",
+      "wb_rating": 88.31,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\blaphroaig\\b",
+        "\\b10\\b",
+        "\\bcask\\s+strength\\b"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified Whiskybase averages: Batch 16 88.31, Batch 15 88.08, Batch 13 88.10."
+    },
+    {
+      "id": "springbank-10",
+      "name": "Springbank 10 Year Old",
+      "distillery": "Springbank",
+      "wb_rating": 87.44,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bspringbank\\b",
+        "(?:\\b10\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bspringbank\\s+10\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified Whiskybase community average 87.44 (2020 bottling 20/129)."
+    },
+    {
+      "id": "springbank-12-cs",
+      "name": "Springbank 12 Year Old Cask Strength",
+      "distillery": "Springbank",
+      "wb_rating": 88.43,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bspringbank\\b",
+        "\\b12\\b",
+        "\\bcask\\s+strength\\b"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified Whiskybase community average 88.43 (Batch 2024 57.2%)."
+    },
+    {
+      "id": "kilkerran-8-cs",
+      "name": "Kilkerran 8 Year Old Cask Strength",
+      "distillery": "Glengyle",
+      "wb_rating": 88.0,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bkilkerran\\b",
+        "(?:\\b8\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bkilkerran\\s+8\\b)",
+        "(?:\\bcask\\s+strength\\b|\\b5[4-9][.,]\\d\\s*%|\\b6[0-5][.,]\\d\\s*%)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified Whiskybase community score ~88.0 (Bourbon Cask Strength 2026 release)."
+    },
+    {
+      "id": "kilkerran-16",
+      "name": "Kilkerran 16 Year Old",
+      "distillery": "Glengyle",
+      "wb_rating": 88.0,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bkilkerran\\b",
+        "(?:\\b16\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bkilkerran\\s+16\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified 88+ on Whiskybase across 280+ votes."
+    },
+    {
+      "id": "lagavulin-12-cs",
+      "name": "Lagavulin 12 Year Old Cask Strength",
+      "distillery": "Lagavulin",
+      "wb_rating": 88.67,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\blagavulin\\b",
+        "(?:\\b12\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\blagavulin\\s+12\\b)"
+      ],
+      "must_exclude_patterns": [
+        "\\b43[.,]?0?\\s*%"
+      ],
+      "notes": "Verified Whiskybase 88.67 across 1,137 ratings (Special Release Cask Strength)."
+    },
+    {
+      "id": "talisker-18",
+      "name": "Talisker 18 Year Old",
+      "distillery": "Talisker",
+      "wb_rating": 87.72,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\btalisker\\b",
+        "(?:\\b18\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\btalisker\\s+18\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified Whiskybase 87.72 across 58 ratings."
+    },
+    {
+      "id": "glen-scotia-18",
+      "name": "Glen Scotia 18 Year Old",
+      "distillery": "Glen Scotia",
+      "wb_rating": 87.4,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bglen\\s*scotia\\b",
+        "(?:\\b18\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bglen\\s*scotia\\s+18\\b)"
+      ],
+      "must_exclude_patterns": [
+        "\\b1832\\b"
+      ],
+      "notes": "Verified Whiskybase community average 87.40 (2021 46% bottling)."
+    },
+    {
+      "id": "deanston-18",
+      "name": "Deanston 18 Year Old",
+      "distillery": "Deanston",
+      "wb_rating": 87.22,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bdeanston\\b",
+        "(?:\\b18\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bdeanston\\s+18\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified Whiskybase community average 87.22 (2023 46.3% bottling)."
+    },
+    {
+      "id": "glen-garioch-15-sherry",
+      "name": "Glen Garioch 15 Year Old Sherry Cask",
+      "distillery": "Glen Garioch",
+      "wb_rating": 88.77,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bglen\\s*garioch\\b",
+        "(?:\\b15\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bglen\\s*garioch\\s+15\\b)",
+        "(?:\\bsherry\\b|\\boloroso\\b|\\b53[.,]7\\s*%)"
+      ],
+      "must_exclude_patterns": [
+        "\\bold\\s+particular\\b",
+        "\\bprovenance\\b",
+        "\\bsignatory\\b"
+      ],
+      "notes": "Verified Whiskybase community average 88.77 (2023 53.7% Oloroso Sherry)."
+    },
+    {
+      "id": "glenfarclas-25",
+      "name": "Glenfarclas 25 Year Old",
+      "distillery": "Glenfarclas",
+      "wb_rating": 87.17,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bglenfarclas\\b",
+        "(?:\\b25\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bglenfarclas\\s+25\\b)"
+      ],
+      "must_exclude_patterns": [
+        "\\b105\\b"
+      ],
+      "notes": "Verified Whiskybase community average 87.17."
+    },
+    {
+      "id": "glendronach-21-parliament",
+      "name": "GlenDronach 21 Year Old Parliament",
+      "distillery": "GlenDronach",
+      "wb_rating": 88.1,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bglendronach\\b",
+        "(?:\\bparliament\\b|\\b21\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bglendronach\\s+21\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified >88 overall Whiskybase community score (WhiskyRant)."
+    },
+    {
+      "id": "ancnoc-24",
+      "name": "anCnoc 24 Year Old",
+      "distillery": "Knockdhu",
+      "wb_rating": 89.03,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bancnoc\\b",
+        "(?:\\b24\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bancnoc\\s+24\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified Whiskybase community average 89.03 (2023 46% bottling)."
+    },
+    {
+      "id": "hazelburn-15-oloroso",
+      "name": "Hazelburn 15 Year Old Oloroso Cask",
+      "distillery": "Springbank",
+      "wb_rating": 88.5,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bhazelburn\\b",
+        "(?:\\b15\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bhazelburn\\s+15\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified 88-91+ ratings across Whiskybase, Dramface, and WhiskyNotes."
+    },
+    {
+      "id": "longrow-red-15-pinot-noir",
+      "name": "Longrow Red 15 Year Old Pinot Noir",
+      "distillery": "Springbank",
+      "wb_rating": 88.0,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\blongrow\\b",
+        "\\bred\\b",
+        "(?:\\b15\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bred\\s+15\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified 88+ on Whiskybase (Longrow Red 15 Pinot Noir Cask Matured)."
+    },
+    {
+      "id": "ballechin-sftc-oloroso",
+      "name": "Ballechin SFTC Oloroso Sherry Cask",
+      "distillery": "Edradour",
+      "wb_rating": 87.35,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bballechin\\b",
+        "(?:\\bsftc\\b|\\bstraight\\s+from\\s+the\\s+cask\\b)",
+        "(?:\\boloroso\\b|\\bsherry\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified Whiskybase average 87.35 (Ballechin 11 SFTC Oloroso Cask #266)."
+    },
+    {
+      "id": "craigellachie-23",
+      "name": "Craigellachie 23 Year Old",
+      "distillery": "Craigellachie",
+      "wb_rating": 88.5,
+      "wb_id": null,
+      "must_include_patterns": [
+        "\\bcraigellachie\\b",
+        "(?:\\b23\\s*(?:y\\.?o\\.?|years?|jahre)\\b|\\bcraigellachie\\s+23\\b)"
+      ],
+      "must_exclude_patterns": [],
+      "notes": "Verified 88-90 range on Whiskybase (Kensington Wine Market)."
+    }
+  ]
+}

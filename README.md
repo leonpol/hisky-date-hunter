@@ -97,3 +97,21 @@ python3 -m src.advent_checker --dry-run
 python3 -m src.advent_checker --date 2027-01-01 --dry-run
 ```
 
+---
+
+## 🏆 Daily Scotch 87+ Hunter (`WB > 87.0`, `≤ €80 ex-VAT`)
+
+[`src/scotch_87_hunter.py`](./src/scotch_87_hunter.py) scans four directly accessible retailers that ship to Israel for **in-stock, full-size Scottish whisky bottles** matching a curated catalog of verified **Whiskybase `> 87.0`** expressions ([`data/whiskybase_87plus.json`](./data/whiskybase_87plus.json)) priced at **`≤ €80.00` ex-VAT**:
+
+- **Whizita** (`whizita.de`): EUR storefront includes 19% German VAT → `ex_vat_eur = gross_eur / 1.19`.
+- **Home of Malts** (`homeofmalts.com`): EUR storefront includes 19% German VAT → `ex_vat_eur = gross_eur / 1.19`.
+- **Thompson Bros** (`thompsonbrosdistillers.com`): WooCommerce Store API prices already exclude UK VAT → converted via live ECB `GBP → EUR` rate.
+- **Douglas Laing** (`douglaslaing.com`): Shopify GBP storefront includes 20% UK VAT → `(gross_gbp / 1.20) * fx`.
+- **Deduplication & Schedule:** Runs via [`.github/workflows/daily-scotch-87-hunter.yml`](./.github/workflows/daily-scotch-87-hunter.yml) (`cron: "19 5,9,13 * * *"`), alerting via Telegram only on **new matches**, **restocks**, or **price drops ≥ €3.00** tracked in `state/seen_scotch_87.json`.
+
+*(Note: Master of Malt and Whiskybase live scraping are intentionally excluded due to anti-bot checkpoints; add new verified `> 87.0` expressions directly to `data/whiskybase_87plus.json` anytime.)*
+
+```bash
+# Preview all current matches without sending Telegram or writing state
+python3 -m src.scotch_87_hunter --dry-run
+```
