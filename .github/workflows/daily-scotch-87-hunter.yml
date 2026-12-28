@@ -2,9 +2,9 @@ name: Daily Scotch 87+ Hunter (<= €80 ex-VAT)
 
 on:
   schedule:
-    # Off-peak minute with 3 daily retry slots so GitHub cron lag never skips a day.
+    # Runs daily at 05:47 AM IST (UTC+2) / 06:47 AM IDT (UTC+3).
     # Deduplicated via state/seen_scotch_87.json.
-    - cron: "19 5,9,13 * * *"
+    - cron: "47 3 * * *"
   workflow_dispatch:
     inputs:
       max_eur:

@@ -12,6 +12,7 @@ from src.scotch_87_hunter import (
     extract_volume_ml,
     filter_new_or_changed_deals,
     format_scotch_87_telegram_messages,
+    is_excluded_distillery,
     is_full_size_bottle,
     is_likely_non_scotch,
     load_catalog,
@@ -27,12 +28,16 @@ from src.scotch_87_hunter import (
 class TestCatalogValidation(unittest.TestCase):
     def test_default_catalog_entries_strictly_above_87(self) -> None:
         entries = load_catalog(DEFAULT_CATALOG_PATH)
-        self.assertGreaterEqual(len(entries), 20)
+        self.assertGreaterEqual(len(entries), 19)
         ids = set()
         for entry in entries:
             self.assertNotIn(entry.id, ids)
             ids.add(entry.id)
             self.assertGreater(entry.wb_rating, 87.0, f"{entry.id} must be > 87.0")
+            self.assertFalse(
+                is_excluded_distillery(entry.name) or is_excluded_distillery(entry.distillery),
+                f"{entry.id} should not be in excluded distilleries",
+            )
             self.assertTrue(entry.must_include_patterns)
             for pat in entry.must_include_patterns + entry.must_exclude_patterns:
                 re.compile(pat, re.IGNORECASE)
@@ -89,6 +94,16 @@ class TestVolumeAndScotchFilters(unittest.TestCase):
         self.assertFalse(is_likely_non_scotch("Kilkerran 8 Year Old Bourbon Cask Matured"))
         self.assertFalse(is_likely_non_scotch("Springbank 12 Rum Cask Finish"))
         self.assertFalse(is_likely_non_scotch("Ardbeg Uigeadail"))
+
+    def test_is_excluded_distillery(self) -> None:
+        self.assertTrue(is_excluded_distillery("Ballechin 2009 Oloroso SFTC #348"))
+        self.assertTrue(is_excluded_distillery("Ben Nevis 10 Years Old"))
+        self.assertTrue(is_excluded_distillery("BenNevis 1996 Single Cask"))
+        self.assertTrue(is_excluded_distillery("Ledaig 18 Years Old"))
+        self.assertTrue(is_excluded_distillery("Glen Garioch 15 year old Sherry Cask"))
+        self.assertTrue(is_excluded_distillery("GlenGarioch 12 Years Old"))
+        self.assertFalse(is_excluded_distillery("Ardbeg Uigeadail"))
+        self.assertFalse(is_excluded_distillery("Kilkerran 8 Years Cask Strength"))
 
 
 class TestStoreParsersAndVatMath(unittest.TestCase):
@@ -207,6 +222,10 @@ class TestMatchingAndState(unittest.TestCase):
             StoreListing("Whizita", "Kilchoman Sanaig - 46%", "https://www.whizita.de/ks", 49.90, "EUR", 41.93, volume_ml=700, in_stock=True),
             StoreListing("Whizita", "Kilchoman Sanaig Cask Strength 2026", "https://www.whizita.de/kscs", 77.90, "EUR", 65.46, volume_ml=700, in_stock=True),
             StoreListing("Whizita", "Glen Scotia 1832 Campbeltown", "https://www.whizita.de/gs1832", 39.90, "EUR", 33.53, volume_ml=700, in_stock=True),
+            StoreListing("Whizita", "Ballechin 2009 Oloroso SFTC #348 - 58,1%", "https://www.whizita.de/ballechin", 84.90, "EUR", 71.34, volume_ml=700, in_stock=True),
+            StoreListing("Home of Malts", "Glen Garioch 15 year old Sherry Cask", "https://www.homeofmalts.com/gg15", 70.99, "EUR", 59.66, volume_ml=700, in_stock=True),
+            StoreListing("Whizita", "Ben Nevis 10 Years Old", "https://www.whizita.de/bn10", 59.90, "EUR", 50.34, volume_ml=700, in_stock=True),
+            StoreListing("Whizita", "Ledaig 18 Years Old", "https://www.whizita.de/ledaig18", 89.90, "EUR", 75.55, volume_ml=700, in_stock=True),
             StoreListing("Whizita", "Ardbeg Uigeadail", "https://www.whizita.de/uige-ok", 95.20, "EUR", 80.00, volume_ml=700, in_stock=True),
             StoreListing("Whizita", "Ardbeg Corryvreckan", "https://www.whizita.de/corry-high", 95.90, "EUR", 80.59, volume_ml=700, in_stock=True),
         ]

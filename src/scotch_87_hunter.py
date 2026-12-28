@@ -77,6 +77,11 @@ STANDALONE_BOURBON_RE = re.compile(
     re.IGNORECASE,
 )
 
+EXCLUDED_DISTILLERIES_RE = re.compile(
+    r"\b(?:ballechin|ben\s*nevis|ledaig|glen\s*garioch)\b",
+    re.IGNORECASE,
+)
+
 OOS_TEXT_RE = re.compile(
     r"(?:out\s+of\s+stock|sold\s+out|ausverkauft|nicht\s+verf(?:ü|u)gbar|"
     r"currently\s+unavailable|vergriffen|delivery-not-available)",
@@ -253,6 +258,11 @@ def is_likely_non_scotch(title: str) -> bool:
     if STANDALONE_BOURBON_RE.search(title):
         return True
     return False
+
+
+def is_excluded_distillery(title: str) -> bool:
+    """Return True if title belongs to an explicitly excluded distillery."""
+    return bool(EXCLUDED_DISTILLERIES_RE.search(title))
 
 
 def _canonical_url(url: str) -> str:
@@ -691,6 +701,8 @@ def match_listings(
         if not is_full_size_bottle(item.title, item.raw_volume):
             continue
         if is_likely_non_scotch(item.title):
+            continue
+        if is_excluded_distillery(item.title):
             continue
 
         matches = [entry for entry in eligible_entries if entry.matches(item.title)]
