@@ -1,0 +1,86 @@
+name: Daily Scotch 87+ Hunter (<= €80 ex-VAT)
+
+on:
+  schedule:
+    # Off-peak minute with 3 daily retry slots so GitHub cron lag never skips a day.
+    # Deduplicated via state/seen_scotch_87.json.
+    - cron: "19 5,9,13 * * *"
+  workflow_dispatch:
+    inputs:
+      max_eur:
+        description: "Maximum price in EUR ex-VAT"
+        required: false
+        default: "80"
+        type: string
+      min_rating:
+        description: "Minimum strict Whiskybase rating"
+        required: false
+        default: "87.0"
+        type: string
+      force_notify:
+        description: "Send Telegram alert for all current matches even if previously seen"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "Preview matches in logs without sending Telegram or updating state"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: daily-scotch-87-hunter
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Scotch 87+ scan
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          INPUT_MAX_EUR: ${{ github.event.inputs.max_eur }}
+          INPUT_MIN_RATING: ${{ github.event.inputs.min_rating }}
+          INPUT_FORCE_NOTIFY: ${{ github.event.inputs.force_notify }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          ARGS=(
+            "--max-eur" "${INPUT_MAX_EUR:-80}"
+            "--min-rating" "${INPUT_MIN_RATING:-87.0}"
+            "--state-file" "state/seen_scotch_87.json"
+            "--silent-before-ist" "06:00"
+          )
+          if [ "${INPUT_FORCE_NOTIFY}" = "true" ]; then
+            ARGS+=("--force-notify")
+          fi
+          if [ "${INPUT_DRY_RUN}" = "true" ]; then
+            ARGS+=("--dry-run")
+          fi
+          python3 -m src.scotch_87_hunter "${ARGS[@]}"
+
+      - name: Commit updated state if changed
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: |
+          if [ -f state/seen_scotch_87.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state/seen_scotch_87.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: update Scotch 87+ seen state [skip ci]"
+              git pull --rebase origin main
+              git push origin HEAD:main
+            fi
+          fi
