@@ -2,9 +2,9 @@ name: Daily Scotch 87+ Hunter (<= €80 ex-VAT)
 
 on:
   schedule:
-    # Runs daily at 05:47 AM IST (UTC+2) / 06:47 AM IDT (UTC+3).
-    # Deduplicated via state/seen_scotch_87.json.
-    - cron: "47 3 * * *"
+    # Twice-hourly off-peak retries (:17 and :47) to beat GitHub Actions cron throttling.
+    # Runs once per day on or after 05:47 AM Israel local time via the gate & last-run guard below.
+    - cron: "17,47 * * * *"
   workflow_dispatch:
     inputs:
       max_eur:
@@ -40,15 +40,50 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Check Israel local time window (>= 05:47)
+        id: time_gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            NOW_IST=$(TZ=Asia/Jerusalem date +%H%M)
+            if [ "$NOW_IST" -lt 0547 ]; then
+              echo "Skipping scheduled slot: Israel time is ${NOW_IST} (< 05:47)."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
+        if: steps.time_gate.outputs.skip != 'true'
         uses: actions/checkout@v4
 
+      - name: Check if already ran today (Israel time)
+        id: daily_guard
+        if: steps.time_gate.outputs.skip != 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ] && [ -f state/scotch_87_last_run.json ]; then
+            TODAY_IST=$(TZ=Asia/Jerusalem date +%Y-%m-%d)
+            LAST_DATE=$(jq -r '.last_run_date_ist // ""' state/scotch_87_last_run.json)
+            if [ "$LAST_DATE" = "$TODAY_IST" ]; then
+              echo "Already ran today (${TODAY_IST} IST). Skipping duplicate scheduled slot."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
       - name: Set up Python 3.12
+        if: steps.time_gate.outputs.skip != 'true' && steps.daily_guard.outputs.skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Run Scotch 87+ scan
+        if: steps.time_gate.outputs.skip != 'true' && steps.daily_guard.outputs.skip != 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -71,16 +106,23 @@ jobs:
           fi
           python3 -m src.scotch_87_hunter "${ARGS[@]}"
 
-      - name: Commit updated state if changed
-        if: ${{ github.event.inputs.dry_run != 'true' }}
+      - name: Record last run date (Israel time)
+        if: steps.time_gate.outputs.skip != 'true' && steps.daily_guard.outputs.skip != 'true' && github.event.inputs.dry_run != 'true'
         run: |
-          if [ -f state/seen_scotch_87.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add state/seen_scotch_87.json
-            if ! git diff --cached --quiet; then
-              git commit -m "chore: update Scotch 87+ seen state [skip ci]"
-              git pull --rebase origin main
-              git push origin HEAD:main
-            fi
+          mkdir -p state
+          TODAY_IST=$(TZ=Asia/Jerusalem date +%Y-%m-%d)
+          NOW_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          printf '{\n  "last_run_date_ist": "%s",\n  "last_run_at_utc": "%s"\n}\n' "$TODAY_IST" "$NOW_UTC" > state/scotch_87_last_run.json
+
+      - name: Commit updated state if changed
+        if: steps.time_gate.outputs.skip != 'true' && steps.daily_guard.outputs.skip != 'true' && github.event.inputs.dry_run != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -f state/seen_scotch_87.json ] && git add state/seen_scotch_87.json
+          [ -f state/scotch_87_last_run.json ] && git add state/scotch_87_last_run.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update Scotch 87+ seen state [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
           fi
