@@ -1,0 +1,132 @@
+{
+  "Home of Malts|https://www.homeofmalts.com/en/12129/ardbeg-corryvreckan": {
+    "entry_id": "ardbeg-corryvreckan",
+    "ex_vat_eur": 71.42,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Ardbeg Corryvreckan",
+    "store": "Home of Malts",
+    "url": "https://www.homeofmalts.com/en/12129/ardbeg-corryvreckan",
+    "wb_rating": 88.08
+  },
+  "Home of Malts|https://www.homeofmalts.com/en/12682/ardbeg-uigeadail": {
+    "entry_id": "ardbeg-uigeadail",
+    "ex_vat_eur": 57.97,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Ardbeg Uigeadail",
+    "store": "Home of Malts",
+    "url": "https://www.homeofmalts.com/en/12682/ardbeg-uigeadail",
+    "wb_rating": 87.64
+  },
+  "Home of Malts|https://www.homeofmalts.com/en/28312/bunnahabhain-12-jahre-cask-strength-2025-edition": {
+    "entry_id": "bunnahabhain-12-cs",
+    "ex_vat_eur": 75.62,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Bunnahabhain 12 Year Old Cask Strength",
+    "store": "Home of Malts",
+    "url": "https://www.homeofmalts.com/en/28312/bunnahabhain-12-jahre-cask-strength-2025-edition",
+    "wb_rating": 88.35
+  },
+  "Home of Malts|https://www.homeofmalts.com/en/29702/kilchoman-sanaig-cask-strength-2026": {
+    "entry_id": "kilchoman-sanaig-cs",
+    "ex_vat_eur": 67.14,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Kilchoman Sanaig Cask Strength",
+    "store": "Home of Malts",
+    "url": "https://www.homeofmalts.com/en/29702/kilchoman-sanaig-cask-strength-2026",
+    "wb_rating": 87.4
+  },
+  "Home of Malts|https://www.homeofmalts.com/en/29718/bunnahabhain-12-year-old-cask-strength-2026-edition": {
+    "entry_id": "bunnahabhain-12-cs",
+    "ex_vat_eur": 75.62,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Bunnahabhain 12 Year Old Cask Strength",
+    "store": "Home of Malts",
+    "url": "https://www.homeofmalts.com/en/29718/bunnahabhain-12-year-old-cask-strength-2026-edition",
+    "wb_rating": 88.35
+  },
+  "Whisky-Maniac|https://www.whisky-maniac.de/p/67302F55-4289-E267-F769-0A0C6D10819B": {
+    "entry_id": "kilchoman-sanaig-cs",
+    "ex_vat_eur": 46.99,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Kilchoman Sanaig Cask Strength",
+    "store": "Whisky-Maniac",
+    "url": "https://www.whisky-maniac.de/p/67302F55-4289-E267-F769-0A0C6D10819B",
+    "wb_rating": 87.4
+  },
+  "Whisky-Maniac|https://www.whisky-maniac.de/p/67D15627-2600-FF7A-C5AC-0A0C6D0B956E": {
+    "entry_id": "kilkerran-8-cs",
+    "ex_vat_eur": 60.44,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Kilkerran 8 Year Old Cask Strength",
+    "store": "Whisky-Maniac",
+    "url": "https://www.whisky-maniac.de/p/67D15627-2600-FF7A-C5AC-0A0C6D0B956E",
+    "wb_rating": 88.0
+  },
+  "Whisky-Maniac|https://www.whisky-maniac.de/p/6ADBB007-8081-4A2C-1206-0A0C6D0BC088": {
+    "entry_id": "bunnahabhain-12-cs",
+    "ex_vat_eur": 57.08,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Bunnahabhain 12 Year Old Cask Strength",
+    "store": "Whisky-Maniac",
+    "url": "https://www.whisky-maniac.de/p/6ADBB007-8081-4A2C-1206-0A0C6D0BC088",
+    "wb_rating": 88.35
+  },
+  "Whizita|https://www.whizita.de/en/ardbeg-corryvreckan-57-1/wsm00026": {
+    "entry_id": "ardbeg-corryvreckan",
+    "ex_vat_eur": 75.55,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Ardbeg Corryvreckan",
+    "store": "Whizita",
+    "url": "https://www.whizita.de/en/ardbeg-corryvreckan-57-1/wsm00026",
+    "wb_rating": 88.08
+  },
+  "Whizita|https://www.whizita.de/en/ardbeg-uigeadail-54-2/wsm00018": {
+    "entry_id": "ardbeg-uigeadail",
+    "ex_vat_eur": 67.14,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Ardbeg Uigeadail",
+    "store": "Whizita",
+    "url": "https://www.whizita.de/en/ardbeg-uigeadail-54-2/wsm00018",
+    "wb_rating": 87.64
+  },
+  "Whizita|https://www.whizita.de/en/kilchoman-sanaig-cask-strength-2026-57-5/wsm022023": {
+    "entry_id": "kilchoman-sanaig-cs",
+    "ex_vat_eur": 65.46,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Kilchoman Sanaig Cask Strength",
+    "store": "Whizita",
+    "url": "https://www.whizita.de/en/kilchoman-sanaig-cask-strength-2026-57-5/wsm022023",
+    "wb_rating": 87.4
+  },
+  "Whizita|https://www.whizita.de/en/kilchoman-sanaig-cask-strength-57-8/wsm022005": {
+    "entry_id": "kilchoman-sanaig-cs",
+    "ex_vat_eur": 64.62,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Kilchoman Sanaig Cask Strength",
+    "store": "Whizita",
+    "url": "https://www.whizita.de/en/kilchoman-sanaig-cask-strength-57-8/wsm022005",
+    "wb_rating": 87.4
+  },
+  "Whizita|https://www.whizita.de/en/kilkerran-8-years-cask-strength-batch-12-57-7/wsm610235": {
+    "entry_id": "kilkerran-8-cs",
+    "ex_vat_eur": 62.94,
+    "in_stock": true,
+    "last_seen": "2026-12-29T05:20:18Z",
+    "name": "Kilkerran 8 Year Old Cask Strength",
+    "store": "Whizita",
+    "url": "https://www.whizita.de/en/kilkerran-8-years-cask-strength-batch-12-57-7/wsm610235",
+    "wb_rating": 88.0
+  }
+}
