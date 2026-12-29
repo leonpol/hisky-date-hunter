@@ -109,7 +109,7 @@ python3 -m src.advent_checker --date 2027-01-01 --dry-run
 - **Thompson Bros** (`thompsonbrosdistillers.com`): WooCommerce Store API prices already exclude UK VAT → converted via live ECB `GBP → EUR` rate.
 - **Douglas Laing** (`douglaslaing.com`): Shopify GBP storefront includes 20% UK VAT → `(gross_gbp / 1.20) * fx`.
 - **Excluded distilleries:** `Ballechin`, `Ben Nevis`, `Ledaig`, and `Glen Garioch`.
-- **Deduplication & Schedule:** Runs daily at **05:47 AM IST** (`06:47 AM IDT` in summer) via [`.github/workflows/daily-scotch-87-hunter.yml`](./.github/workflows/daily-scotch-87-hunter.yml) (`cron: "47 3 * * *"`), alerting via Telegram only on **new matches**, **restocks**, or **price drops ≥ €3.00** tracked in `state/seen_scotch_87.json`.
+- **Deduplication & Schedule:** [`.github/workflows/daily-scotch-87-hunter.yml`](./.github/workflows/daily-scotch-87-hunter.yml) uses twice-hourly off-peak retries (`cron: "17,47 * * * *"`) to beat GitHub Actions cron throttling, gated to run **once per day on or after `05:47 AM` Israel local time** via `state/scotch_87_last_run.json` (delivered silently before `06:00`). Alerts via Telegram only on **new matches**, **restocks**, or **price drops ≥ €3.00** tracked in `state/seen_scotch_87.json`.
 
 *(Note: Master of Malt and Whiskybase live scraping are intentionally excluded due to anti-bot checkpoints; add new verified `> 87.0` expressions directly to `data/whiskybase_87plus.json` anytime.)*
 
